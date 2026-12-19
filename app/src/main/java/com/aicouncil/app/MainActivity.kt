@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     private lateinit var endpoint2: EditText
     private lateinit var model2: EditText
     private lateinit var apiKey2: EditText
+    private lateinit var provider1: Spinner
+    private lateinit var provider2: Spinner
     private lateinit var mode: Spinner
     private var busy = false
     private var pendingToolContext = ""
@@ -130,12 +132,24 @@ class MainActivity : Activity() {
         agent2Name = field("ชื่อ Agent 2")
         agent2Role = field("บทบาท Agent 2")
         panel.addView(label("สมาชิกคนที่ 1 · Connector"))
-        endpoint = field("Chat Completions URL ของสมาชิก 1")
+        provider1 = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("OpenAI-compatible", "Anthropic Claude", "Google Gemini"))
+        }
+        panel.addView(label("ประเภท Connector · สมาชิก 1"))
+        panel.addView(provider1)
+        endpoint = field("Endpoint สำหรับ OpenAI-compatible เท่านั้น")
         model = field("Model ID ของสมาชิก 1")
         apiKey = field("API Key ของสมาชิก 1 (ถ้าจำเป็น)")
         apiKey.inputType = 129
         panel.addView(label("สมาชิกคนที่ 2 · Connector"))
-        endpoint2 = field("Chat Completions URL ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
+        provider2 = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("OpenAI-compatible", "Anthropic Claude", "Google Gemini"))
+        }
+        panel.addView(label("ประเภท Connector · สมาชิก 2"))
+        panel.addView(provider2)
+        endpoint2 = field("Endpoint สำหรับ OpenAI-compatible เท่านั้น (เว้นว่างเพื่อใช้ค่าของสมาชิก 1)")
         model2 = field("Model ID ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
         apiKey2 = field("API Key ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
         apiKey2.inputType = 129
@@ -148,14 +162,14 @@ class MainActivity : Activity() {
             text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 2"
             setOnClickListener { if (saveConnectorDraft(2)) testMemberConnection(2) }
         })
-        panel.addView(label("หมายเหตุ: การทดสอบนี้ตรวจเฉพาะ OpenAI-compatible Chat Completions API; Anthropic/Gemini native connector และการเพิ่มสมาชิกแบบไม่จำกัดยังไม่พร้อมใช้งาน. API บางผู้ให้บริการอาจมีค่าใช้จ่าย."))
+        panel.addView(label("OpenAI-compatible ใช้ Endpoint ที่กำหนดเอง; Anthropic และ Gemini ใช้ Native API ของผู้ให้บริการและต้องใช้ API Key ของตนเอง. โควตา/ค่าใช้จ่ายขึ้นอยู่กับผู้ให้บริการ โปรดตรวจสอบก่อนใช้งาน."))
         val save = Button(this).apply {
             text = "บันทึกการตั้งค่า"
             setOnClickListener {
                 val endpointValue = endpoint.text.toString().trim()
                 val endpoint2Value = endpoint2.text.toString().trim()
                 for ((input, value) in listOf(endpoint to endpointValue, endpoint2 to endpoint2Value)) {
-                    if (mode.selectedItemPosition == 1 && value.isNotEmpty()) {
+                    if (mode.selectedItemPosition == 1 && ((input === endpoint && provider1.selectedItemPosition == 0) || (input === endpoint2 && provider2.selectedItemPosition == 0)) && value.isNotEmpty()) {
                         val valid = runCatching {
                             val parsed = URL(value)
                             parsed.protocol == "http" || parsed.protocol == "https"
@@ -166,7 +180,7 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                if (mode.selectedItemPosition == 1 && (endpointValue.isBlank() || model.text.toString().isBlank())) {
+                if (mode.selectedItemPosition == 1 && ((provider1.selectedItemPosition == 0 && endpointValue.isBlank()) || model.text.toString().isBlank() || (provider1.selectedItemPosition != 0 && apiKey.text.toString().isBlank()))) {
                     endpoint.error = "กรุณาระบุ Endpoint และ Model ของสมาชิกคนที่ 1"
                     return@setOnClickListener
                 }
@@ -176,6 +190,8 @@ class MainActivity : Activity() {
                     .putString("a1r", agent1Role.text.toString())
                     .putString("a2n", agent2Name.text.toString())
                     .putString("a2r", agent2Role.text.toString())
+                    .putInt("provider1", provider1.selectedItemPosition)
+                    .putInt("provider2", provider2.selectedItemPosition)
                     .putString("endpoint", endpointValue)
                     .putString("model", model.text.toString())
                     .putString("key", apiKey.text.toString())
@@ -189,6 +205,8 @@ class MainActivity : Activity() {
         }
         // Restore saved settings whenever the settings screen is opened.
         mode.setSelection(prefs.getInt("mode", 0).coerceIn(0, 1))
+        provider1.setSelection(prefs.getInt("provider1", 0).coerceIn(0, 2))
+        provider2.setSelection(prefs.getInt("provider2", 0).coerceIn(0, 2))
         agent1Name.setText(prefs.getString("a1n", "Analyst"))
         agent1Role.setText(prefs.getString("a1r", "วิเคราะห์โจทย์และเสนอแนวทาง"))
         agent2Name.setText(prefs.getString("a2n", "Critic"))
@@ -210,21 +228,24 @@ class MainActivity : Activity() {
         val targetEndpoint = if (memberIndex == 1) endpoint.text.toString().trim() else endpoint2.text.toString().trim()
         val targetModel = if (memberIndex == 1) model.text.toString().trim() else model2.text.toString().trim()
         val targetKey = if (memberIndex == 1) apiKey.text.toString() else apiKey2.text.toString()
-        if (targetEndpoint.isBlank() || targetModel.isBlank()) {
-            Toast.makeText(this, "กรุณากรอก Endpoint และ Model ID ของสมาชิกนี้ก่อน", Toast.LENGTH_LONG).show()
+        val provider = if (memberIndex == 1) provider1.selectedItemPosition else provider2.selectedItemPosition
+        if (targetModel.isBlank() || (provider == 0 && targetEndpoint.isBlank()) || (provider != 0 && targetKey.isBlank())) {
+            Toast.makeText(this, "กรุณากรอก Model ID และข้อมูลเชื่อมต่อที่จำเป็นของสมาชิกนี้ก่อน", Toast.LENGTH_LONG).show()
             return false
         }
-        val valid = runCatching {
-            val parsed = URL(targetEndpoint)
-            parsed.protocol == "http" || parsed.protocol == "https"
-        }.getOrDefault(false)
-        if (!valid) {
-            Toast.makeText(this, "Endpoint ต้องเป็น URL แบบ http:// หรือ https://", Toast.LENGTH_LONG).show()
-            return false
+        if (provider == 0) {
+            val valid = runCatching {
+                val parsed = URL(targetEndpoint)
+                parsed.protocol == "http" || parsed.protocol == "https"
+            }.getOrDefault(false)
+            if (!valid) {
+                Toast.makeText(this, "Endpoint ต้องเป็น URL แบบ http:// หรือ https://", Toast.LENGTH_LONG).show()
+                return false
+            }
         }
         val edit = prefs.edit()
-        if (memberIndex == 1) edit.putString("endpoint", targetEndpoint).putString("model", targetModel).putString("key", targetKey)
-        else edit.putString("endpoint2", targetEndpoint).putString("model2", targetModel).putString("key2", targetKey)
+        if (memberIndex == 1) edit.putInt("provider1", provider).putString("endpoint", targetEndpoint).putString("model", targetModel).putString("key", targetKey)
+        else edit.putInt("provider2", provider).putString("endpoint2", targetEndpoint).putString("model2", targetModel).putString("key2", targetKey)
         edit.apply()
         Toast.makeText(this, "บันทึกการเชื่อมต่อสมาชิก $memberIndex แล้ว", Toast.LENGTH_SHORT).show()
         return true
@@ -549,13 +570,26 @@ class MainActivity : Activity() {
 
     private fun callModel(name: String, role: String, userPrompt: String, prior: List<JSONObject>, memberIndex: Int = 1): String {
         val useSecond = memberIndex == 2
-        val urlText = (if (useSecond) prefs.getString("endpoint2", "")?.takeIf { it.isNotBlank() } else null)
-            ?: prefs.getString("endpoint", "")?.trim().orEmpty()
+        val provider1Index = prefs.getInt("provider1", 0)
+        val savedProvider2 = prefs.getInt("provider2", -1)
+        val providerIndex = if (useSecond && savedProvider2 >= 0) savedProvider2 else provider1Index
+        val adapter: AIProviderAdapter = when (providerIndex) {
+            1 -> AnthropicAdapter()
+            2 -> GeminiAdapter()
+            else -> OpenAICompatibleAdapter()
+        }
+        val member2UsesDifferentProvider = useSecond && providerIndex != provider1Index
+        val configuredEndpoint = if (useSecond) prefs.getString("endpoint2", "")?.trim().orEmpty() else ""
         val modelName = (if (useSecond) prefs.getString("model2", "")?.takeIf { it.isNotBlank() } else null)
-            ?: prefs.getString("model", "")?.trim().orEmpty()
+            ?: if (!member2UsesDifferentProvider) prefs.getString("model", "")?.trim().orEmpty() else ""
         val memberKey = (if (useSecond) prefs.getString("key2", "")?.takeIf { it.isNotBlank() } else null)
-            ?: prefs.getString("key", "")?.trim().orEmpty()
-        if (urlText.isBlank() || modelName.isBlank()) throw IllegalStateException("กรุณาตั้งค่า Endpoint และ Model ในหน้าตั้งค่าก่อน")
+            ?: if (!member2UsesDifferentProvider) prefs.getString("key", "")?.trim().orEmpty() else ""
+        if (modelName.isBlank()) throw IllegalStateException("กรุณาตั้งค่า Model ID ของสมาชิกนี้ก่อน")
+        if (providerIndex != 0 && memberKey.isBlank()) throw IllegalStateException("กรุณากรอก API Key ของผู้ให้บริการนี้")
+        val urlText = adapter.resolveEndpoint(
+            if (useSecond && configuredEndpoint.isNotBlank()) configuredEndpoint else prefs.getString("endpoint", "")?.trim().orEmpty(),
+            modelName
+        )
         val parsedUrl = URL(urlText)
         if (parsedUrl.protocol !in listOf("http", "https")) {
             throw IllegalStateException("Endpoint ต้องขึ้นต้นด้วย http:// หรือ https://")
@@ -566,11 +600,9 @@ class MainActivity : Activity() {
             readTimeout = 60000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            setRequestProperty("Accept", "application/json")
-            memberKey.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "Bearer $it") }
+            adapter.configureConnection(this, memberKey)
         }
         try {
-            val adapter: AIProviderAdapter = OpenAICompatibleAdapter()
             val payload = adapter.buildRequest(
                 modelName,
                 "คุณคือ $name ทำหน้าที่: $role ตอบเป็นภาษาไทย กระชับและมีเหตุผล",
