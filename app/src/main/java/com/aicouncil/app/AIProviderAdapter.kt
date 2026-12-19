@@ -95,7 +95,6 @@ internal class AnthropicAdapter : AIProviderAdapter {
             .put("max_tokens", 1024)
             .put("system", systemPrompt)
             .put("messages", messages)
-            .put("temperature", 0.7)
     }
 
     override fun extractText(responseBody: String): String {
@@ -113,7 +112,7 @@ internal class AnthropicAdapter : AIProviderAdapter {
 
 internal class GeminiAdapter : AIProviderAdapter {
     override fun resolveEndpoint(configuredEndpoint: String, model: String): String {
-        require(model.isNotBlank() && !model.contains("/") && !model.contains(" ")) {
+        require(model.matches(Regex("[A-Za-z0-9._-]+"))) {
             "Gemini Model ID ไม่ถูกต้อง"
         }
         return "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
