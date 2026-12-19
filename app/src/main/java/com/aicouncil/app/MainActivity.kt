@@ -230,7 +230,7 @@ class MainActivity : Activity() {
 
     private fun loadSettings() {
         // Settings are loaded when opening the settings page; keep defaults useful for first launch.
-        status.text = if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● Local AI mode"
+        status.text = if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● External AI connectors"
     }
 
     private fun field(hintText: String): EditText = EditText(this).apply {
