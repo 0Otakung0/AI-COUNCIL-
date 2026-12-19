@@ -25,59 +25,135 @@ class PluginManagerActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(9, 10, 18)
+        window.navigationBarColor = android.graphics.Color.rgb(9, 10, 18)
+        window.decorView.systemUiVisibility = 0
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 18)
-            setBackgroundColor(0xFFF5F6FA.toInt())
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            setBackgroundColor(0xFF090A12.toInt())
         }
-        root.addView(TextView(this).apply {
-            text = "✦ Plugin Manager"
-            textSize = 24f
-            setTextColor(0xFF20243A.toInt())
-        })
-        root.addView(TextView(this).apply {
-            text = "เชื่อมต่อ MCP Server และตรวจสอบ Tools ที่ใช้งานได้"
-            textSize = 13f
-            setTextColor(0xFF697087.toInt())
-        })
-        nameInput = EditText(this).apply { hint = "ชื่อ Plugin เช่น My Tools"; setSingleLine(true) }
-        urlInput = EditText(this).apply {
-            hint = "MCP Server URL เช่น https://example.com/mcp"
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        val mark = TextView(this).apply {
+            text = "⌘"
+            textSize = 23f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = rounded(0xFF8065E8.toInt(), 15)
+        }
+        header.addView(mark, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val titleBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        titleBox.addView(styledText("PLUGIN CORRIDOR", 19f, 0xFFF5F2FF.toInt(), true))
+        titleBox.addView(styledText("MCP TOOLS & INTEGRATIONS", 9f, 0xFF969BB3.toInt(), true))
+        header.addView(titleBox)
+        root.addView(header)
+
+        val intro = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(15), dp(16), dp(15))
+            background = rounded(0xFF171A2B.toInt(), 18, 0xFF343052.toInt())
+        }
+        intro.addView(styledText("CONNECT YOUR TOOLS", 10f, 0xFFB9A9FF.toInt(), true))
+        val explain = styledText("Give the Council a way to reach external tools and services.", 14f, 0xFFECEAF5.toInt(), false)
+        explain.setPadding(0, dp(7), 0, 0)
+        intro.addView(explain)
+        root.addView(intro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(14) })
+
+        val connectionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(14))
+            background = rounded(0xFF151827.toInt(), 18, 0xFF292D40.toInt())
+        }
+        connectionCard.addView(styledText("MCP SERVER", 10f, 0xFF969BB3.toInt(), true))
+        nameInput = themedField("ชื่อ Plugin เช่น My Tools").apply { setSingleLine(true) }
+        urlInput = themedField("MCP Server URL เช่น https://example.com/mcp").apply {
             setSingleLine(true)
             inputType = 17
         }
-        tokenInput = EditText(this).apply {
-            hint = "Bearer Token (ถ้า Server ต้องใช้; เว้นว่างได้)"
+        tokenInput = themedField("Bearer Token (ถ้า Server ต้องใช้; เว้นว่างได้)").apply {
             setSingleLine(true)
             inputType = 129
         }
         nameInput.setText(prefs.getString("name", ""))
         urlInput.setText(prefs.getString("url", ""))
         tokenInput.setText(prefs.getString("token", ""))
-        root.addView(nameInput)
-        root.addView(urlInput)
-        root.addView(tokenInput)
-        root.addView(Button(this).apply {
-            text = "เชื่อมต่อและค้นหา Tools"
-            setOnClickListener { connectServer() }
-        })
-        status = TextView(this).apply {
-            text = "ยังไม่ได้เชื่อมต่อ"
-            setTextColor(0xFF697087.toInt())
-            setPadding(0, 12, 0, 12)
+        listOf(nameInput, urlInput, tokenInput).forEachIndexed { index, field ->
+            connectionCard.addView(field, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = if (index == 0) dp(8) else dp(7)
+            })
         }
+        connectionCard.addView(Button(this).apply {
+            text = "CONNECT & DISCOVER TOOLS  ↗"
+            styleAction(this, true)
+            setOnClickListener { connectServer() }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        root.addView(connectionCard)
+
+        status = styledText("ยังไม่ได้เชื่อมต่อ", 12f, 0xFF969BB3.toInt(), false)
+        status.setPadding(dp(2), dp(13), dp(2), dp(13))
         root.addView(status)
-        root.addView(TextView(this).apply {
-            text = "รายการ Tools"
-            textSize = 18f
-            setTextColor(0xFF20243A.toInt())
-        })
+        root.addView(styledText("AVAILABLE TOOLS", 10f, 0xFF969BB3.toInt(), true))
         val scroll = ScrollView(this)
-        toolsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        toolsBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(9), 0, dp(9))
+        }
         scroll.addView(toolsBox)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(Button(this).apply { text = "กลับ AI COUNCIL"; setOnClickListener { finish() } })
+        root.addView(Button(this).apply {
+            text = "←  BACK TO AI COUNCIL"
+            styleAction(this, false)
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
+    private fun styledText(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+
+    private fun themedField(hintText: String): EditText = EditText(this).apply {
+        hint = hintText
+        textSize = 13f
+        setTextColor(0xFFF4F1FF.toInt())
+        setHintTextColor(0xFF777D96.toInt())
+        background = rounded(0xFF101320.toInt(), 12, 0xFF30344A.toInt())
+        setPadding(dp(12), dp(9), dp(12), dp(9))
+    }
+
+    private fun styleAction(button: Button, primary: Boolean) {
+        button.isAllCaps = false
+        button.textSize = 10f
+        button.setTypeface(null, android.graphics.Typeface.BOLD)
+        button.setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFC9C3E7.toInt())
+        button.background = rounded(
+            if (primary) 0xFF8065E8.toInt() else 0xFF202337.toInt(),
+            13,
+            if (primary) 0xFF9B82FF.toInt() else 0xFF353A52.toInt()
+        )
+        button.minHeight = dp(44)
+        button.minimumHeight = dp(44)
+        button.setPadding(dp(12), 0, dp(12), 0)
+        if (android.os.Build.VERSION.SDK_INT >= 21) button.stateListAnimator = null
     }
 
     private fun connectServer() {
@@ -132,24 +208,19 @@ class PluginManagerActivity : Activity() {
         val description = tool.optString("description", "ไม่มีคำอธิบาย")
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12, 10, 12, 10)
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(0xFF171A27.toInt(), 16, 0xFF2C3044.toInt())
         }
-        card.addView(TextView(this).apply {
-            text = toolName
-            textSize = 16f
-            setTextColor(0xFF34345A.toInt())
-        })
-        card.addView(TextView(this).apply {
-            text = description
-            textSize = 12f
-            setTextColor(0xFF62677A.toInt())
-        })
+        card.addView(styledText(toolName, 15f, 0xFFF2F0FA.toInt(), true))
+        val detail = styledText(description, 12f, 0xFF969BB3.toInt(), false)
+        detail.setPadding(0, dp(5), 0, dp(8))
+        card.addView(detail)
         card.addView(Button(this).apply {
-            text = "ทดลองเรียก Tool"
+            text = "TEST TOOL"
+            styleAction(this, false)
             setOnClickListener { showCallDialog(toolName, tool.optJSONObject("inputSchema") ?: JSONObject()) }
         })
-        val lp = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+        val lp = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         toolsBox.addView(card, lp)
     }
 
