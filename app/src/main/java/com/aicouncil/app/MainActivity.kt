@@ -18,6 +18,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
@@ -39,6 +41,10 @@ class MainActivity : Activity() {
     private lateinit var provider1: Spinner
     private lateinit var provider2: Spinner
     private lateinit var mode: Spinner
+    private lateinit var bridgeUrlField: EditText
+    private lateinit var bridgeTokenField: EditText
+    private val bridgeScheduler = Executors.newSingleThreadScheduledExecutor()
+    private var bridgePollingTask: ScheduledFuture<*>? = null
     private var busy = false
     private var pendingToolContext = ""
     private var skipToolPlannerOnce = false
@@ -102,6 +108,16 @@ class MainActivity : Activity() {
         apiKey2 = field("API Key ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
         apiKey2.inputType = 129
         listOf(agent1Name, agent1Role, agent2Name, agent2Role, endpoint, model, apiKey, endpoint2, model2, apiKey2).forEach { panel.addView(it) }
+
+        panel.addView(label("เชื่อมต่อ ChatGPT → AI COUNCIL"))
+        bridgeUrlField = field("MCP Connector Base URL เช่น https://your-server.example.com")
+        bridgeUrlField.setText(prefs.getString("bridge_url", ""))
+        bridgeTokenField = field("Device Token สำหรับรับข้อความ")
+        bridgeTokenField.inputType = 129
+        bridgeTokenField.setText(readApiKey("bridge_token"))
+        panel.addView(bridgeUrlField)
+        panel.addView(bridgeTokenField)
+        panel.addView(label("เมื่อเชื่อมต่อแล้ว แอปจะรับข้อความจาก MCP Connector อัตโนมัติขณะเปิดแอปอยู่ ต้องใช้ URL สาธารณะ HTTPS ของ Connector และ Device Token ที่ตั้งไว้บนเซิร์ฟเวอร์"))
         panel.addView(Button(this).apply {
             text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 1"
             styleAction(this, false)
@@ -160,6 +176,22 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+                val bridgeUrlValue = bridgeUrlField.text.toString().trim().trimEnd('/')
+                if (bridgeUrlValue.isNotBlank()) {
+                    val validBridge = runCatching {
+                        val parsed = URL(bridgeUrlValue)
+                        parsed.protocol == "https" || parsed.protocol == "http"
+                    }.getOrDefault(false)
+                    if (!validBridge) {
+                        bridgeUrlField.error = "URL ต้องเป็น http:// หรือ https://"
+                        return@setOnClickListener
+                    }
+                }
+                if (!storeApiKey("bridge_token", bridgeTokenField.text.toString().trim())) {
+                    Toast.makeText(this@MainActivity, "ไม่สามารถเข้ารหัส Device Token ได้", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.edit().putString("bridge_url", bridgeUrlValue).apply()
                 if (!storeApiKey("key", apiKey.text.toString()) || !storeApiKey("key2", apiKey2.text.toString())) {
                     Toast.makeText(this@MainActivity, "ไม่สามารถเข้ารหัส API Key บนอุปกรณ์นี้ได้ จึงยังไม่ได้บันทึกกุญแจ", Toast.LENGTH_LONG).show()
                     return@setOnClickListener
@@ -877,9 +909,68 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        startBridgePolling()
+    }
+
+    override fun onPause() {
+        stopBridgePolling()
+        super.onPause()
+    }
+
+    private fun startBridgePolling() {
+        if (bridgePollingTask != null) return
+        bridgePollingTask = bridgeScheduler.scheduleAtFixedRate({
+            val base = prefs.getString("bridge_url", "")?.trim()?.trimEnd('/').orEmpty()
+            val token = readApiKey("bridge_token")
+            if (base.isBlank() || token.isBlank()) return@scheduleAtFixedRate
+            try {
+                val poll = (URL("$base/bridge/poll").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = try {
+                    if (poll.responseCode !in 200..299) throw IllegalStateException("Bridge HTTP ${poll.responseCode}")
+                    poll.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+                } finally { poll.disconnect() }
+                val message = payload.optJSONObject("message") ?: return@scheduleAtFixedRate
+                val id = message.optString("id")
+                val body = message.optString("text")
+                if (id.isBlank() || body.isBlank()) return@scheduleAtFixedRate
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) addMessage("ChatGPT → AI COUNCIL", body)
+                }
+                val ack = (URL("$base/bridge/ack").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                try {
+                    ack.outputStream.use { it.write(JSONObject().put("id", id).toString().toByteArray(Charsets.UTF_8)) }
+                    ack.responseCode
+                } finally { ack.disconnect() }
+            } catch (_: Exception) {
+                // Retry on the next polling interval; never expose bridge credentials in the transcript.
+            }
+        }, 0, 3, TimeUnit.SECONDS)
+    }
+
+    private fun stopBridgePolling() {
+        bridgePollingTask?.cancel(false)
+        bridgePollingTask = null
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         io.shutdown()
+        bridgeScheduler.shutdownNow()
     }
 
     private fun LinearParams(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
