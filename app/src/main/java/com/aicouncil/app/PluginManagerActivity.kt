@@ -112,6 +112,7 @@ class PluginManagerActivity : Activity() {
                 rpc("notifications/initialized", JSONObject(), notification = true)
                 val result = rpc("tools/list", JSONObject())
                 val toolList = result.optJSONObject("result")?.optJSONArray("tools") ?: JSONArray()
+                prefs.edit().putString("tools_json", toolList.toString()).apply()
                 runOnUiThread {
                     status.text = "เชื่อมต่อแล้ว · พบ ${toolList.length()} Tools"
                     for (i in 0 until toolList.length()) {
