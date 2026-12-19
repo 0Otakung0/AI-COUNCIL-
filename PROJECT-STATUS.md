@@ -33,17 +33,17 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Android debug APK build previously passed on commit c1ac63d3ec009cd2ddcae0f5771aa310f125ce50 (workflow run #20, as recorded in project handoff).
 
 ## In progress / not yet verified
-- Provider-neutral `AIProviderAdapter` contract and the first `OpenAICompatibleAdapter` implementation are now in place; Anthropic and Gemini adapters are not implemented yet.
+- Native Anthropic Messages and Google Gemini `generateContent` adapters and the OpenAI-compatible adapter are implemented. Request/response fixture tests have been added; CI is being updated to execute them before packaging.
 - Current app still has two built-in member seats; it can now select OpenAI-compatible, Anthropic, or Gemini connectors per seat, but dynamic member management and larger councils are not implemented.
-- Provider-specific Anthropic and Gemini connectors are not implemented.
+- Live Anthropic/Gemini requests have not been tested with real credentials; adapter fixture tests do not prove live provider access.
 - A true end-to-end multi-provider meeting has not been tested; live provider tests require the user's own provider credentials and may consume provider quota or incur charges.
 - Physical Android installation, layout, network, and lifecycle testing remain outstanding.
-- Automatic Council resume after an approved AI-proposed tool call is implemented in commits `6e81edf` and `9b8c5c9`; the associated APK workflows must complete successfully before this change is considered build-verified.
+- Automatic Council resume after an approved AI-proposed tool call is implemented in commits `6e81edf` and `9b8c5c9`; workflows #29 and #30 passed.
 - One MCP server is supported at a time.
 - Planner JSON extraction and schema validation remain limited.
 
 ## Next steps
-1. Complete CI validation of the native Anthropic/Gemini adapter implementation, then perform opt-in live connection tests with provider credentials; never expose keys in logs or source.
+1. Run provider adapter unit tests in CI, confirm the combined debug APK build, then perform opt-in live connection tests with provider credentials; never expose keys in logs or source.
 2. Introduce configurable AI Member profiles (provider, model, role, enabled state, connection status).
 3. Add a multi-member meeting orchestrator that dispatches to each enabled connector and collects normalized responses.
 4. Add provider-specific connectors only with tested request/response handling and explicit credential/cost disclosure.
@@ -64,6 +64,7 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Native Anthropic Messages and Google Gemini connectors, dynamic member management beyond the two built-in seats, and full round-robin multi-member orchestration remain future work.
 - Settings include separate 'save and test connection' actions for member 1 and member 2. The test sends a minimal Chat Completions request and displays either the model response or the HTTP/network error. CI build #27 passed; physical-device testing remains outstanding.
 - Commits `08a8ffb` and `5c9bbee` add the provider-neutral adapter contract and route the existing OpenAI-compatible call through it.
-- Commits `55fa3d4`, `595f5b7`, `36c1bed`, `a676ffb`, and `0c7c13e` add native Anthropic/Gemini adapters, provider selection per member, request/response normalization, and provider-specific credential/endpoint validation. CI and live API verification are pending.
-- Approved AI-proposed tool calls now resume the Council automatically after a successful tool response (commits `6e81edf`, `9b8c5c9`). Workflow runs #29 and #30 are still being checked.
-- Provider API keys are now encrypted with Android Keystore AES-GCM in commit `b7368f7`; CI build #43 is pending. This is safer local storage, but the app still sends keys to the selected provider over HTTPS. Never commit keys or paste them into chat. Production review and device testing remain required.
+- Commits `55fa3d4`, `595f5b7`, `36c1bed`, `a676ffb`, `0c7c13e`, and `55ce180` add native Anthropic/Gemini adapters, provider selection per member, request/response normalization, and provider-specific credential/endpoint validation. The Anthropic payload omits sampling fields removed in API version `2026-10-21`; Gemini model IDs are validated before URL construction.
+- Commits `12cc7af` and `71a6876` add JVM fixture tests for all three adapters. CI workflow now runs `testDebugUnitTest` before `assembleDebug` (commit pending verification).
+- Approved AI-proposed tool calls now resume the Council automatically after a successful tool response (commits `6e81edf`, `9b8c5c9`). Workflow runs #29 and #30 passed.
+- Provider API keys are encrypted with Android Keystore AES-GCM in commit `b7368f7`; workflow verification is pending. This is safer local storage, but the app still sends keys to the selected provider over HTTPS. Never commit keys or paste them into chat. Production review and device testing remain required.
