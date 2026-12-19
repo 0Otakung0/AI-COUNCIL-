@@ -130,7 +130,7 @@ class MainActivity : Activity() {
         panel.addView(label("การตั้งค่า AI"))
         mode = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Demo (ไม่เรียก AI ภายนอก)", "External AI · OpenAI-compatible API"))
+                listOf("Demo (ไม่เรียก AI ภายนอก)", "External AI · Provider Connectors"))
         }
         panel.addView(label("โหมดการทำงาน"))
         panel.addView(mode)
