@@ -206,7 +206,7 @@ class MainActivity : Activity() {
         // Restore saved settings whenever the settings screen is opened.
         mode.setSelection(prefs.getInt("mode", 0).coerceIn(0, 1))
         provider1.setSelection(prefs.getInt("provider1", 0).coerceIn(0, 2))
-        provider2.setSelection(prefs.getInt("provider2", 0).coerceIn(0, 2))
+        provider2.setSelection(prefs.getInt("provider2", prefs.getInt("provider1", 0)).coerceIn(0, 2))
         agent1Name.setText(prefs.getString("a1n", "Analyst"))
         agent1Role.setText(prefs.getString("a1r", "วิเคราะห์โจทย์และเสนอแนวทาง"))
         agent2Name.setText(prefs.getString("a2n", "Critic"))
@@ -229,13 +229,23 @@ class MainActivity : Activity() {
         val targetModel = if (memberIndex == 1) model.text.toString().trim() else model2.text.toString().trim()
         val targetKey = if (memberIndex == 1) apiKey.text.toString() else apiKey2.text.toString()
         val provider = if (memberIndex == 1) provider1.selectedItemPosition else provider2.selectedItemPosition
-        if (targetModel.isBlank() || (provider == 0 && targetEndpoint.isBlank()) || (provider != 0 && targetKey.isBlank())) {
+        val useMember1Fallback = memberIndex == 2 && provider == prefs.getInt("provider1", 0)
+        val effectiveEndpoint = targetEndpoint.ifBlank {
+            if (useMember1Fallback) prefs.getString("endpoint", "")?.trim().orEmpty() else ""
+        }
+        val effectiveModel = targetModel.ifBlank {
+            if (useMember1Fallback) prefs.getString("model", "")?.trim().orEmpty() else ""
+        }
+        val effectiveKey = targetKey.ifBlank {
+            if (useMember1Fallback) prefs.getString("key", "")?.trim().orEmpty() else ""
+        }
+        if (effectiveModel.isBlank() || (provider == 0 && effectiveEndpoint.isBlank()) || (provider != 0 && effectiveKey.isBlank())) {
             Toast.makeText(this, "กรุณากรอก Model ID และข้อมูลเชื่อมต่อที่จำเป็นของสมาชิกนี้ก่อน", Toast.LENGTH_LONG).show()
             return false
         }
         if (provider == 0) {
             val valid = runCatching {
-                val parsed = URL(targetEndpoint)
+                val parsed = URL(effectiveEndpoint)
                 parsed.protocol == "http" || parsed.protocol == "https"
             }.getOrDefault(false)
             if (!valid) {
