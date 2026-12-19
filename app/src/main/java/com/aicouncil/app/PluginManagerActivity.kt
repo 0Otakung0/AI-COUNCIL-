@@ -15,6 +15,7 @@ class PluginManagerActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("council_plugins", MODE_PRIVATE) }
     private lateinit var nameInput: EditText
     private lateinit var urlInput: EditText
+    private lateinit var tokenInput: EditText
     private lateinit var status: TextView
     private lateinit var toolsBox: LinearLayout
     private var rpcId = 0
@@ -45,10 +46,17 @@ class PluginManagerActivity : Activity() {
             setSingleLine(true)
             inputType = 17
         }
+        tokenInput = EditText(this).apply {
+            hint = "Bearer Token (ถ้า Server ต้องใช้; เว้นว่างได้)"
+            setSingleLine(true)
+            inputType = 129
+        }
         nameInput.setText(prefs.getString("name", ""))
         urlInput.setText(prefs.getString("url", ""))
+        tokenInput.setText(prefs.getString("token", ""))
         root.addView(nameInput)
         root.addView(urlInput)
+        root.addView(tokenInput)
         root.addView(Button(this).apply {
             text = "เชื่อมต่อและค้นหา Tools"
             setOnClickListener { connectServer() }
@@ -100,7 +108,8 @@ class PluginManagerActivity : Activity() {
                 rpc("notifications/initialized", JSONObject(), notification = true)
                 val result = rpc("tools/list", JSONObject())
                 val toolList = result.optJSONObject("result")?.optJSONArray("tools") ?: JSONArray()
-                prefs.edit().putString("name", label).putString("url", address).apply()
+                prefs.edit().putString("name", label).putString("url", address)
+                    .putString("token", tokenInput.text.toString().trim()).apply()
                 runOnUiThread {
                     status.text = "เชื่อมต่อแล้ว · พบ ${toolList.length()} Tools"
                     for (i in 0 until toolList.length()) {
@@ -188,6 +197,9 @@ class PluginManagerActivity : Activity() {
                 setRequestProperty("MCP-Protocol-Version", protocolVersion)
             }
             sessionId?.let { setRequestProperty("Mcp-Session-Id", it) }
+            prefs.getString("token", "")?.takeIf { it.isNotBlank() }?.let {
+                setRequestProperty("Authorization", "Bearer $it")
+            }
         }
         try {
             val body = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
