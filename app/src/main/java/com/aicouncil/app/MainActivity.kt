@@ -570,19 +570,19 @@ class MainActivity : Activity() {
             memberKey.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
         try {
-            val messages = JSONArray()
-            messages.put(JSONObject().put("role", "system").put("content", "คุณคือ $name ทำหน้าที่: $role ตอบเป็นภาษาไทย กระชับและมีเหตุผล"))
-            prior.forEach { messages.put(it) }
-            messages.put(JSONObject().put("role", "user").put("content", userPrompt))
-            val payload = JSONObject().put("model", modelName).put("messages", messages).put("temperature", 0.7)
+            val adapter: AIProviderAdapter = OpenAICompatibleAdapter()
+            val payload = adapter.buildRequest(
+                modelName,
+                "คุณคือ $name ทำหน้าที่: $role ตอบเป็นภาษาไทย กระชับและมีเหตุผล",
+                prior,
+                userPrompt
+            )
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("HTTP $code: ${response.take(500)}")
-            val json = JSONObject(response)
-            return json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
-                ?.takeIf { it.isNotBlank() } ?: "เซิร์ฟเวอร์ตอบกลับ แต่ไม่พบข้อความใน choices"
+            return adapter.extractText(response)
         } finally {
             conn.disconnect()
         }
