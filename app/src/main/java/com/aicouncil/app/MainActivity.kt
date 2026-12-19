@@ -104,16 +104,16 @@ class MainActivity : Activity() {
         apiKey2.inputType = 129
         listOf(agent1Name, agent1Role, agent2Name, agent2Role, endpoint, model, apiKey, endpoint2, model2, apiKey2).forEach { panel.addView(it) }
         panel.addView(Button(this).apply {
-            text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 1"
+            text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 1"\n            styleAction(this, false)
             setOnClickListener { if (saveConnectorDraft(1)) testMemberConnection(1) }
         })
         panel.addView(Button(this).apply {
-            text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 2"
+            text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 2"\n            styleAction(this, false)
             setOnClickListener { if (saveConnectorDraft(2)) testMemberConnection(2) }
         })
         panel.addView(label("OpenAI-compatible ใช้ Endpoint ที่กำหนดเอง; Anthropic และ Gemini ใช้ Native API ของผู้ให้บริการและต้องใช้ API Key ของตนเอง. โควตา/ค่าใช้จ่ายขึ้นอยู่กับผู้ให้บริการ โปรดตรวจสอบก่อนใช้งาน."))
         val save = Button(this).apply {
-            text = "บันทึกการตั้งค่า"
+            text = "บันทึกการตั้งค่า"\n            styleAction(this, true)
             setOnClickListener {
                 val endpointValue = endpoint.text.toString().trim()
                 val endpoint2Value = endpoint2.text.toString().trim()
@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         apiKey2.setText(readApiKey("key2"))
 
         panel.addView(save)
-        val back = Button(this).apply { text = "กลับวงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }
+        val back = Button(this).apply { text = "กลับวงสนทนา"; styleAction(this, false); setOnClickListener { setContentView(buildChatAgain()) } }
         panel.addView(back)
         setContentView(ScrollView(this).apply { setBackgroundColor(0xFF090A12.toInt()); addView(panel) })
     }
@@ -542,6 +542,10 @@ class MainActivity : Activity() {
         hint = hintText
         setSingleLine(false)
         maxLines = 2
+        textSize = 14f
+        setTextColor(0xFFF4F1FF.toInt())
+        setHintTextColor(0xFF777D96.toInt())
+        background = rounded(0xFF151827.toInt(), 12, 0xFF30344A.toInt())
         setPadding(dp(12), dp(9), dp(12), dp(9))
     }
 
