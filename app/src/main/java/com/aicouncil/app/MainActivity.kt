@@ -333,9 +333,50 @@ class MainActivity : Activity() {
         val r2 = s.getString("a2r", "ตรวจสอบเหตุผลและหาจุดอ่อน") ?: ""
         val local = s.getInt("mode", 0) == 1
         addMessage("คุณ", topic)
-        addMessage("AI COUNCIL", "กำลังให้ Agent ทั้งสองแลกเปลี่ยนความคิดเห็น...")
+        addMessage("AI COUNCIL", "กำลังตรวจสอบโจทย์และเตรียมวงสนทนา...")
         io.execute {
             try {
+                // The model may suggest a connected MCP tool, but execution always requires user approval.
+                if (local) {
+                    val rawTools = getSharedPreferences("council_plugins", MODE_PRIVATE).getString("tools_json", "[]") ?: "[]"
+                    val availableTools = runCatching { JSONArray(rawTools) }.getOrElse { JSONArray() }
+                    if (availableTools.length() > 0) {
+                        val catalog = JSONArray()
+                        for (i in 0 until availableTools.length()) {
+                            val item = availableTools.optJSONObject(i) ?: continue
+                            catalog.put(JSONObject().put("name", item.optString("name"))
+                                .put("description", item.optString("description", ""))
+                                .put("inputSchema", item.optJSONObject("inputSchema") ?: JSONObject()))
+                        }
+                        val plannerPrompt = "โจทย์ผู้ใช้:\\n" + topic + "\\n\\nTools ที่เชื่อมต่อ:\\n" + catalog.toString() +
+                            "\\n\\nตอบเป็น JSON เท่านั้น: {\\"action\\":\\"call_tool\\",\\"tool\\":\\"ชื่อจากรายการเท่านั้น\\",\\"arguments\\":{},\\"reason\\":\\"เหตุผล\\"} หรือ {\\"action\\":\\"answer\\"} หากไม่จำเป็นต้องใช้ Tool"
+                        val plannerText = callModel("Tool Planner", "เลือก Tool ที่จำเป็น ห้ามแต่งชื่อหรือ arguments", plannerPrompt, emptyList())
+                        val jsonText = plannerText.substringAfter("{", "").let { "{" + it.substringBeforeLast("}", "") + "}" }
+                        val plan = runCatching { JSONObject(jsonText) }.getOrNull()
+                        if (plan?.optString("action") == "call_tool") {
+                            val selectedName = plan.optString("tool")
+                            val selectedTool = (0 until availableTools.length()).mapNotNull { availableTools.optJSONObject(it) }
+                                .firstOrNull { it.optString("name") == selectedName }
+                            if (selectedTool != null) {
+                                val args = plan.optJSONObject("arguments") ?: JSONObject()
+                                val schemaText = (selectedTool.optJSONObject("inputSchema") ?: JSONObject()).toString().take(900)
+                                val reason = plan.optString("reason", "Agent แนะนำ Tool นี้")
+                                runOnUiThread {
+                                    busy = false
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle("Agent แนะนำ Plugin Tool")
+                                        .setMessage("Tool: " + selectedName + "\\nเหตุผล: " + reason +
+                                            "\\n\\nInput schema: " + schemaText + "\\n\\nArguments ที่ Agent เสนอ: " + args.toString())
+                                        .setNegativeButton("ไม่ใช้ Tool") { _, _ -> startCouncilWithoutPlanner(topic) }
+                                        .setPositiveButton("อนุมัติ Tool") { _, _ -> callPluginTool(selectedName, args) }
+                                        .setOnCancelListener { busy = false }
+                                        .show()
+                                }
+                                return@execute
+                            }
+                        }
+                    }
+                }
                 val first = if (local) callModel(a1, r1, "วิเคราะห์หัวข้อนี้และเสนอแนวทางอย่างมีเหตุผล: $topic", emptyList())
                     else "ข้อเสนอเริ่มต้น: แบ่งโจทย์ออกเป็นเป้าหมายหลัก วิเคราะห์ข้อจำกัด และเลือกแนวทางที่ทำได้จริงสำหรับ: $topic"
                 runOnUiThread { addMessage(a1, first) }
@@ -351,6 +392,14 @@ class MainActivity : Activity() {
                 runOnUiThread { addMessage("ข้อผิดพลาด", e.message ?: "ไม่สามารถเชื่อมต่อ AI ได้"); busy = false }
             }
         }
+    }
+
+    private fun startCouncilWithoutPlanner(topic: String) {
+        // The declined suggestion is not executed; the next round proceeds normally.
+        pendingToolContext = ""
+        val typed = prompt.text.toString().trim()
+        if (typed.isBlank()) prompt.setText(topic.substringBefore("\\n\\nผลลัพธ์จาก Plugin Tool"))
+        startCouncil()
     }
 
     private fun callModel(name: String, role: String, userPrompt: String, prior: List<JSONObject>): String {
