@@ -442,7 +442,7 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "ผลลัพธ์พร้อมใช้ในการประชุมครั้งถัดไป", Toast.LENGTH_LONG).show()
                     }
                 }
-            } catch (e: Exception) { runOnUiThread { status.text = "Plugin Tool error: ${e.message}"; addMessage("Plugin Tool error", e.message ?: "เรียก Tool ไม่สำเร็จ") } }
+            } catch (e: Exception) { runOnUiThread { resumeCouncilAfterTool = false; status.text = "Plugin Tool error: ${e.message}"; addMessage("Plugin Tool error", e.message ?: "เรียก Tool ไม่สำเร็จ") } }
         }
     }
 
