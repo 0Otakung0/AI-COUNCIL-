@@ -265,9 +265,41 @@ class MainActivity : Activity() {
                             Toast.makeText(this, "JSON ไม่ถูกต้อง", Toast.LENGTH_SHORT).show()
                             return@setPositiveButton
                         }
+                        val validation = validateToolArguments(schema, args)
+                        if (validation != null) {
+                            argsInput.error = validation
+                            Toast.makeText(this, validation, Toast.LENGTH_LONG).show()
+                            return@setPositiveButton
+                        }
                         callPluginTool(toolName, args)
                     }.show()
             }.setNegativeButton("ยกเลิก", null).show()
+    }
+
+    private fun validateToolArguments(schema: JSONObject, args: JSONObject): String? {
+        val required = schema.optJSONArray("required") ?: JSONArray()
+        for (i in 0 until required.length()) {
+            val key = required.optString(i)
+            if (key.isNotBlank() && !args.has(key)) {
+                return "ขาดค่า '$key' ซึ่งเป็นข้อมูลที่ Tool ต้องการ"
+            }
+        }
+        val properties = schema.optJSONObject("properties") ?: return null
+        for (key in args.keys()) {
+            val expected = properties.optJSONObject(key)?.optString("type").orEmpty()
+            val value = args.opt(key)
+            val valid = when (expected) {
+                "string" -> value is String
+                "number" -> value is Number
+                "integer" -> value is Int || value is Long
+                "boolean" -> value is Boolean
+                "object" -> value is JSONObject
+                "array" -> value is JSONArray
+                else -> true
+            }
+            if (!valid) return "ค่า '$key' ต้องเป็น $expected"
+        }
+        return null
     }
 
     private fun callPluginTool(toolName: String, args: JSONObject) {
@@ -370,20 +402,28 @@ class MainActivity : Activity() {
                                 .firstOrNull { it.optString("name") == selectedName }
                             if (selectedTool != null) {
                                 val args = plan.optJSONObject("arguments") ?: JSONObject()
-                                val schemaText = (selectedTool.optJSONObject("inputSchema") ?: JSONObject()).toString().take(900)
-                                val reason = plan.optString("reason", "Agent แนะนำ Tool นี้")
-                                runOnUiThread {
-                                    busy = false
-                                    AlertDialog.Builder(this@MainActivity)
-                                        .setTitle("Agent แนะนำ Plugin Tool")
-                                        .setMessage("Tool: " + selectedName + "\nเหตุผล: " + reason +
-                                            "\n\nInput schema: " + schemaText + "\n\nArguments ที่ Agent เสนอ: " + args.toString())
-                                        .setNegativeButton("ไม่ใช้ Tool") { _, _ -> startCouncilWithoutPlanner(topic) }
-                                        .setPositiveButton("อนุมัติ Tool") { _, _ -> callPluginTool(selectedName, args) }
-                                        .setOnCancelListener { busy = false }
-                                        .show()
+                                val schema = selectedTool.optJSONObject("inputSchema") ?: JSONObject()
+                                val validation = validateToolArguments(schema, args)
+                                if (validation != null) {
+                                    runOnUiThread {
+                                        addMessage("Tool Planner", "ข้อเสนอ Tool ยังมีข้อมูลไม่ครบ: $validation")
+                                    }
+                                } else {
+                                    val schemaText = schema.toString().take(900)
+                                    val reason = plan.optString("reason", "Agent แนะนำ Tool นี้")
+                                    runOnUiThread {
+                                        busy = false
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("Agent แนะนำ Plugin Tool")
+                                            .setMessage("Tool: " + selectedName + "\nเหตุผล: " + reason +
+                                                "\n\nInput schema: " + schemaText + "\n\nArguments ที่ Agent เสนอ: " + args.toString())
+                                            .setNegativeButton("ไม่ใช้ Tool") { _, _ -> startCouncilWithoutPlanner(topic) }
+                                            .setPositiveButton("อนุมัติ Tool") { _, _ -> callPluginTool(selectedName, args) }
+                                            .setOnCancelListener { busy = false }
+                                            .show()
+                                    }
+                                    return@execute
                                 }
-                                return@execute
                             }
                         }
                     }
