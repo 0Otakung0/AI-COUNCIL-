@@ -42,7 +42,6 @@ function authenticateDevice(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-function createMcpServer() {\n  const server = new McpServer({ name: "ai-council-connector", version: "0.2.0" });
 function enqueue(text: string) {
   const item = { id: randomUUID(), text, created_at: new Date().toISOString() };
   if (pendingMessages.length >= 100) pendingMessages.shift();
@@ -50,23 +49,29 @@ function enqueue(text: string) {
   return item;
 }
 
+function createMcpServer() {
+  const server = new McpServer({ name: "ai-council-connector", version: "0.2.0" });
+
   server.tool("send_message_to_council", "Send a text message into the AI COUNCIL Android room. It will appear in the app transcript; it does not automatically start an AI meeting.", {
-  message: z.string().min(1).max(8000).describe("Text to deliver to the AI COUNCIL room"),
-}, async ({ message }) => {
-  const item = enqueue(message);
-  return { content: [{ type: "text", text: JSON.stringify({ accepted: true, message_id: item.id, delivery: "queued" }) }] };
-});
+    message: z.string().min(1).max(8000).describe("Text to deliver to the AI COUNCIL room"),
+  }, async ({ message }) => {
+    const item = enqueue(message);
+    return { content: [{ type: "text", text: JSON.stringify({ accepted: true, message_id: item.id, delivery: "queued" }) }] };
+  });
 
-server.tool("ask_council", "Send a topic or message into the AI COUNCIL Android room. The text appears in the transcript.", {
-  topic: z.string().min(1).max(8000).describe("Text to deliver to the AI COUNCIL room"),
-}, async ({ topic }) => {
-  const item = enqueue(topic);
-  return { content: [{ type: "text", text: JSON.stringify({ accepted: true, message_id: item.id, delivery: "queued" }) }] };
-});
+  server.tool("ask_council", "Send a topic or message into the AI COUNCIL Android room. The text appears in the transcript.", {
+    topic: z.string().min(1).max(8000).describe("Text to deliver to the AI COUNCIL room"),
+  }, async ({ topic }) => {
+    const item = enqueue(topic);
+    return { content: [{ type: "text", text: JSON.stringify({ accepted: true, message_id: item.id, delivery: "queued" }) }] };
+  });
 
-server.tool("get_council_status", "Check connector status and queued message count.", {}, async () => ({
-  content: [{ type: "text", text: JSON.stringify({ ready: true, pending_messages: pendingMessages.length }) }],
-}));
+  server.tool("get_council_status", "Check connector status and queued message count.", {}, async () => ({
+    content: [{ type: "text", text: JSON.stringify({ ready: true, pending_messages: pendingMessages.length }) }],
+  }));
+
+  return server;
+}
 
 app.get("/health", (_req, res) => res.json({ ok: true, service: "ai-council-mcp-connector" }));
 
@@ -86,6 +91,7 @@ app.post("/bridge/ack", authenticateDevice, (req, res) => {
 app.all("/mcp", authenticate, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  const server = createMcpServer();
   try {
     res.on("close", () => { void transport.close(); void server.close(); });
     await server.connect(transport);
