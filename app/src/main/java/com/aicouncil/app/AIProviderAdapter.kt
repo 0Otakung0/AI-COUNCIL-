@@ -86,11 +86,9 @@ internal class AnthropicAdapter : AIProviderAdapter {
         priorMessages: List<JSONObject>,
         userPrompt: String
     ): JSONObject {
+        // The current user prompt already includes the prior member's response.
+        // Starting with a user message also satisfies the Messages API turn contract.
         val messages = JSONArray()
-        priorMessages.forEach { prior ->
-            val role = if (prior.optString("role") == "assistant") "assistant" else "user"
-            messages.put(JSONObject().put("role", role).put("content", prior.optString("content")))
-        }
         messages.put(JSONObject().put("role", "user").put("content", userPrompt))
         return JSONObject()
             .put("model", model)
@@ -132,14 +130,8 @@ internal class GeminiAdapter : AIProviderAdapter {
         priorMessages: List<JSONObject>,
         userPrompt: String
     ): JSONObject {
-        val contents = JSONArray()
-        priorMessages.forEach { prior ->
-            val role = if (prior.optString("role") == "assistant") "model" else "user"
-            contents.put(JSONObject()
-                .put("role", role)
-                .put("parts", JSONArray().put(JSONObject().put("text", prior.optString("content")))))
-        }
-        contents.put(JSONObject()
+        // The current user prompt already includes prior member context.
+        val contents = JSONArray().put(JSONObject()
             .put("role", "user")
             .put("parts", JSONArray().put(JSONObject().put("text", userPrompt))))
         return JSONObject()
