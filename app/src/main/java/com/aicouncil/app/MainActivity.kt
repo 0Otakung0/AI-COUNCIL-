@@ -65,8 +65,10 @@ class MainActivity : Activity() {
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val chatTab = Button(this).apply { text = "วงสนทนา"; setOnClickListener { showChat() } }
         val settingsTab = Button(this).apply { text = "ตั้งค่า"; setOnClickListener { showSettings() } }
+        val pluginsTab = Button(this).apply { text = "Plugins"; setOnClickListener { startActivity(android.content.Intent(this@MainActivity, PluginManagerActivity::class.java)) } }
         tabs.addView(chatTab, LinearParams(0, -2, 1f))
         tabs.addView(settingsTab, LinearParams(0, -2, 1f))
+        tabs.addView(pluginsTab, LinearParams(0, -2, 1f))
         outer.addView(tabs)
 
         scroll = ScrollView(this)
@@ -182,6 +184,7 @@ class MainActivity : Activity() {
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabs.addView(Button(this).apply { text = "วงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }, LinearParams(0,-2,1f))
         tabs.addView(Button(this).apply { text = "ตั้งค่า"; setOnClickListener { showSettings() } }, LinearParams(0,-2,1f))
+        tabs.addView(Button(this).apply { text = "Plugins"; setOnClickListener { startActivity(android.content.Intent(this@MainActivity, PluginManagerActivity::class.java)) } }, LinearParams(0,-2,1f))
         root.addView(tabs)
         scroll = ScrollView(this)
         log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,8,0,8) }
