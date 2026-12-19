@@ -51,3 +51,11 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Android Gradle build via .github/workflows/android-apk.yml.
 - Debug artifact name: ai-council-debug-apk.
 - Debug APK is for testing; it is not a signed production release.
+
+## Latest connector implementation
+- Settings now allow a separate OpenAI-compatible Chat Completions URL, model ID, and API key for Council member 1 and member 2.
+- Member 2 falls back to member 1's connector values when its own endpoint/model/key are left blank, preserving the simple single-endpoint setup.
+- The app labels this mode as External AI connectors rather than Local AI.
+- This is an initial multi-endpoint foundation, not yet a full multi-provider implementation: both members currently use the same OpenAI-compatible request/response format.
+- Native Anthropic Messages and Google Gemini connectors, dynamic member management beyond the two built-in seats, connection-test UI, and full round-robin multi-member orchestration remain future work.
+- API keys are stored in app SharedPreferences in this MVP; secure encrypted credential storage should be implemented before production use. Do not commit keys.
