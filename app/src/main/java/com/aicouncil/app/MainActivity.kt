@@ -26,6 +26,9 @@ class MainActivity : Activity() {
     private lateinit var endpoint: EditText
     private lateinit var model: EditText
     private lateinit var apiKey: EditText
+    private lateinit var endpoint2: EditText
+    private lateinit var model2: EditText
+    private lateinit var apiKey2: EditText
     private lateinit var mode: Spinner
     private var busy = false
     private var pendingToolContext = ""
@@ -35,7 +38,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildUi()
         loadSettings()
-        addMessage("AI COUNCIL", "พร้อมประชุมแล้ว เลือก Demo เพื่อทดลอง หรือกำหนด Local AI endpoint ในการตั้งค่า")
+        addMessage("AI COUNCIL", "พร้อมประชุมแล้ว · เพิ่มสมาชิก AI และเชื่อมต่อผ่าน Connector ได้ในตั้งค่า")
     }
 
     private fun buildUi() {
@@ -117,7 +120,7 @@ class MainActivity : Activity() {
         panel.addView(label("การตั้งค่า AI"))
         mode = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Demo (ไม่ใช้ API)", "Local / OpenAI-compatible API"))
+                listOf("Demo (ไม่เรียก AI ภายนอก)", "External AI · OpenAI-compatible API"))
         }
         panel.addView(label("โหมดการทำงาน"))
         panel.addView(mode)
@@ -125,24 +128,38 @@ class MainActivity : Activity() {
         agent1Role = field("บทบาท Agent 1")
         agent2Name = field("ชื่อ Agent 2")
         agent2Role = field("บทบาท Agent 2")
-        endpoint = field("Chat completions URL เช่น http://192.168.1.10:11434/v1/chat/completions")
-        model = field("Model เช่น llama3.2")
-        apiKey = field("API Key (ไม่จำเป็นสำหรับ local server ที่ไม่ตรวจ key)")
+        panel.addView(label("สมาชิกคนที่ 1 · Connector"))
+        endpoint = field("Chat Completions URL ของสมาชิก 1")
+        model = field("Model ID ของสมาชิก 1")
+        apiKey = field("API Key ของสมาชิก 1 (ถ้าจำเป็น)")
         apiKey.inputType = 129
-        listOf(agent1Name, agent1Role, agent2Name, agent2Role, endpoint, model, apiKey).forEach { panel.addView(it) }
+        panel.addView(label("สมาชิกคนที่ 2 · Connector"))
+        endpoint2 = field("Chat Completions URL ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
+        model2 = field("Model ID ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
+        apiKey2 = field("API Key ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
+        apiKey2.inputType = 129
+        listOf(agent1Name, agent1Role, agent2Name, agent2Role, endpoint, model, apiKey, endpoint2, model2, apiKey2).forEach { panel.addView(it) }
+        panel.addView(label("หมายเหตุ: รองรับ OpenAI-compatible API ในรุ่นนี้ ส่วน Anthropic/Gemini native connector จะเพิ่มแยกในขั้นถัดไป. API บางผู้ให้บริการอาจมีค่าใช้จ่าย."))
         val save = Button(this).apply {
             text = "บันทึกการตั้งค่า"
             setOnClickListener {
                 val endpointValue = endpoint.text.toString().trim()
-                if (mode.selectedItemPosition == 1 && endpointValue.isNotEmpty()) {
-                    val valid = runCatching {
-                        val parsed = URL(endpointValue)
-                        parsed.protocol == "http" || parsed.protocol == "https"
-                    }.getOrDefault(false)
-                    if (!valid) {
-                        endpoint.error = "URL ต้องขึ้นต้นด้วย http:// หรือ https://"
-                        return@setOnClickListener
+                val endpoint2Value = endpoint2.text.toString().trim()
+                for ((input, value) in listOf(endpoint to endpointValue, endpoint2 to endpoint2Value)) {
+                    if (mode.selectedItemPosition == 1 && value.isNotEmpty()) {
+                        val valid = runCatching {
+                            val parsed = URL(value)
+                            parsed.protocol == "http" || parsed.protocol == "https"
+                        }.getOrDefault(false)
+                        if (!valid) {
+                            input.error = "URL ต้องขึ้นต้นด้วย http:// หรือ https://"
+                            return@setOnClickListener
+                        }
                     }
+                }
+                if (mode.selectedItemPosition == 1 && (endpointValue.isBlank() || model.text.toString().isBlank())) {
+                    endpoint.error = "กรุณาระบุ Endpoint และ Model ของสมาชิกคนที่ 1"
+                    return@setOnClickListener
                 }
                 prefs.edit()
                     .putInt("mode", mode.selectedItemPosition)
@@ -152,8 +169,11 @@ class MainActivity : Activity() {
                     .putString("a2r", agent2Role.text.toString())
                     .putString("endpoint", endpointValue)
                     .putString("model", model.text.toString())
-                    .putString("key", apiKey.text.toString()).apply()
-                status.text = if (mode.selectedItemPosition == 0) "● Demo mode" else "● Local AI mode"
+                    .putString("key", apiKey.text.toString())
+                    .putString("endpoint2", endpoint2Value)
+                    .putString("model2", model2.text.toString().trim())
+                    .putString("key2", apiKey2.text.toString()).apply()
+                status.text = if (mode.selectedItemPosition == 0) "● Demo mode" else "● External AI connectors"
                 Toast.makeText(this@MainActivity, "บันทึกแล้ว", Toast.LENGTH_SHORT).show()
                 setContentView(buildChatAgain())
             }
@@ -167,6 +187,9 @@ class MainActivity : Activity() {
         endpoint.setText(prefs.getString("endpoint", ""))
         model.setText(prefs.getString("model", ""))
         apiKey.setText(prefs.getString("key", ""))
+        endpoint2.setText(prefs.getString("endpoint2", ""))
+        model2.setText(prefs.getString("model2", ""))
+        apiKey2.setText(prefs.getString("key2", ""))
 
         panel.addView(save)
         val back = Button(this).apply { text = "กลับวงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }
@@ -183,7 +206,7 @@ class MainActivity : Activity() {
         }
         root.addView(label("✦ AI COUNCIL"))
         root.addView(label("Multi-agent discussion workspace"))
-        status = label(if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● Local AI mode")
+        status = label(if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● External AI connectors")
         root.addView(status)
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tabs.addView(Button(this).apply { text = "วงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }, LinearParams(0,-2,1f))
@@ -433,7 +456,7 @@ class MainActivity : Activity() {
                     else "ข้อเสนอเริ่มต้น: แบ่งโจทย์ออกเป็นเป้าหมายหลัก วิเคราะห์ข้อจำกัด และเลือกแนวทางที่ทำได้จริงสำหรับ: $topic"
                 runOnUiThread { addMessage(a1, first) }
                 val secondPrompt = "หัวข้อ: $topic\nความเห็นจาก $a1: $first\n\nในบทบาท $r2 โปรดวิจารณ์ข้อเสนอนี้ ระบุจุดแข็ง จุดที่ยังขาด และข้อเสนอปรับปรุง"
-                val second = if (local) callModel(a2, r2, secondPrompt, listOf(JSONObject().put("role","assistant").put("content", first)))
+                val second = if (local) callModel(a2, r2, secondPrompt, listOf(JSONObject().put("role","assistant").put("content", first)), 2)
                     else "ตรวจสอบข้อเสนอของ $a1 แล้ว: จุดแข็งคือมีการกำหนดเป้าหมายและข้อจำกัด แต่ยังควรตรวจสอบทรัพยากร ความเสี่ยง และเกณฑ์วัดผล ขอเสนอให้เพิ่มขั้นตอนทดลองขนาดเล็กก่อนตัดสินใจ"
                 runOnUiThread {
                     addMessage(a2, second)
@@ -455,9 +478,14 @@ class MainActivity : Activity() {
         startCouncil()
     }
 
-    private fun callModel(name: String, role: String, userPrompt: String, prior: List<JSONObject>): String {
-        val urlText = prefs.getString("endpoint", "")?.trim().orEmpty()
-        val modelName = prefs.getString("model", "")?.trim().orEmpty()
+    private fun callModel(name: String, role: String, userPrompt: String, prior: List<JSONObject>, memberIndex: Int = 1): String {
+        val useSecond = memberIndex == 2
+        val urlText = (if (useSecond) prefs.getString("endpoint2", "")?.takeIf { it.isNotBlank() } else null)
+            ?: prefs.getString("endpoint", "")?.trim().orEmpty()
+        val modelName = (if (useSecond) prefs.getString("model2", "")?.takeIf { it.isNotBlank() } else null)
+            ?: prefs.getString("model", "")?.trim().orEmpty()
+        val memberKey = (if (useSecond) prefs.getString("key2", "")?.takeIf { it.isNotBlank() } else null)
+            ?: prefs.getString("key", "")?.trim().orEmpty()
         if (urlText.isBlank() || modelName.isBlank()) throw IllegalStateException("กรุณาตั้งค่า Endpoint และ Model ในหน้าตั้งค่าก่อน")
         val parsedUrl = URL(urlText)
         if (parsedUrl.protocol !in listOf("http", "https")) {
@@ -470,9 +498,7 @@ class MainActivity : Activity() {
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
-            prefs.getString("key", "")?.takeIf { it.isNotBlank() }?.let {
-                setRequestProperty("Authorization", "Bearer $it")
-            }
+            memberKey.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
         try {
             val messages = JSONArray()
