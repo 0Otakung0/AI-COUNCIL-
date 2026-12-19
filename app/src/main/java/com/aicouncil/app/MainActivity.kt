@@ -33,6 +33,7 @@ class MainActivity : Activity() {
     private var busy = false
     private var pendingToolContext = ""
     private var skipToolPlannerOnce = false
+    private var resumeCouncilAfterTool = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -428,7 +429,19 @@ class MainActivity : Activity() {
                 val result = rpc("tools/call", JSONObject().put("name", toolName).put("arguments", args))
                 if (result.has("error")) throw IllegalStateException(result.optJSONObject("error")?.optString("message") ?: "Tool call failed")
                 val pretty = result.toString(2).take(6000)
-                runOnUiThread { pendingToolContext = pretty; status.text = "Tool $toolName ทำงานแล้ว · ผลลัพธ์พร้อมส่งให้ Agents"; addMessage("Plugin Tool · $toolName", pretty); Toast.makeText(this, "นำผลลัพธ์ไปใช้ในการประชุมครั้งถัดไปแล้ว", Toast.LENGTH_LONG).show() }
+                runOnUiThread {
+                    pendingToolContext = pretty
+                    status.text = "Tool $toolName ทำงานแล้ว · ส่งผลกลับเข้าห้องประชุม"
+                    addMessage("Plugin Tool · $toolName", pretty)
+                    if (resumeCouncilAfterTool) {
+                        resumeCouncilAfterTool = false
+                        skipToolPlannerOnce = true
+                        Toast.makeText(this, "ส่งผล Tool กลับเข้า AI COUNCIL แล้ว", Toast.LENGTH_SHORT).show()
+                        startCouncil()
+                    } else {
+                        Toast.makeText(this, "ผลลัพธ์พร้อมใช้ในการประชุมครั้งถัดไป", Toast.LENGTH_LONG).show()
+                    }
+                }
             } catch (e: Exception) { runOnUiThread { status.text = "Plugin Tool error: ${e.message}"; addMessage("Plugin Tool error", e.message ?: "เรียก Tool ไม่สำเร็จ") } }
         }
     }
@@ -494,7 +507,10 @@ class MainActivity : Activity() {
                                             .setMessage("Tool: " + selectedName + "\nเหตุผล: " + reason +
                                                 "\n\nInput schema: " + schemaText + "\n\nArguments ที่ Agent เสนอ: " + args.toString())
                                             .setNegativeButton("ไม่ใช้ Tool") { _, _ -> startCouncilWithoutPlanner(topic) }
-                                            .setPositiveButton("อนุมัติ Tool") { _, _ -> callPluginTool(selectedName, args) }
+                                            .setPositiveButton("อนุมัติ Tool") { _, _ ->
+                                                resumeCouncilAfterTool = true
+                                                callPluginTool(selectedName, args)
+                                            }
                                             .setOnCancelListener { busy = false }
                                             .show()
                                     }
