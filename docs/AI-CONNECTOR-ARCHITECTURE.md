@@ -22,14 +22,14 @@ AI COUNCIL is the central meeting room. External AI systems are departments/memb
 6. Moderator/synthesis step produces a summary, disagreements, and open questions.
 7. Plugin tools are offered to members only through explicit tool routing and user approval for side-effectful actions.
 
-## Connector contract (planned)
+## Connector contract
 
-A provider-neutral connector should expose:
-- validateConfig
-- testConnection
-- listModels when supported
-- sendMessage(memberConfig, messages)
-- normalized result: member ID, provider, model, text, usage metadata if available, and error state
+The first implementation is now present in `app/src/main/java/com/aicouncil/app/AIProviderAdapter.kt`:
+- `AIProviderAdapter.buildRequest(...)` converts the normalized Council prompt into a provider request.
+- `AIProviderAdapter.extractText(...)` converts a provider response into Council text.
+- `OpenAICompatibleAdapter` is the first adapter and preserves the existing Chat Completions wire format.
+
+Future adapters should add provider-specific configuration validation, connection testing, optional model discovery, normalized response metadata, and safe error reporting. The current interface is intentionally small; it does not yet expose usage metadata or model discovery.
 
 Initial connector candidates:
 - OpenAI API-compatible connector
@@ -60,7 +60,7 @@ Current MVP has two configurable agents sharing one OpenAI-compatible endpoint a
 
 Recommended implementation order:
 1. Introduce AI Member and Connector configuration models while preserving the current two-agent flow.
-2. Extract the existing Chat Completions HTTP code into a generic OpenAI-compatible connector.
+2. Extend the adapter boundary with provider-specific Anthropic Messages and Google Gemini adapters, each with request/response tests before enabling it in the UI.
 3. Add provider-specific connectors only when their request/response formats are implemented and tested.
 4. Change meeting orchestration to dispatch to multiple configured members and normalize responses.
 5. Add connector testing, credential handling, per-provider status, and clear cost disclosures.
