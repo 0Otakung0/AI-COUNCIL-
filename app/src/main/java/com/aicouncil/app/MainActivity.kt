@@ -52,68 +52,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildUi() {
-        val outer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 12)
-            setBackgroundColor(0xFFF5F6FA.toInt())
-        }
-        val title = TextView(this).apply {
-            text = "✦ AI COUNCIL"
-            textSize = 25f
-            setTextColor(0xFF20243A.toInt())
-            setPadding(2, 4, 2, 2)
-        }
-        val subtitle = TextView(this).apply {
-            text = "Multi-agent discussion workspace"
-            textSize = 12f
-            setTextColor(0xFF697087.toInt())
-        }
-        status = TextView(this).apply {
-            text = "● Demo mode"
-            textSize = 12f
-            setTextColor(0xFF247A54.toInt())
-            setPadding(0, 10, 0, 8)
-        }
-        outer.addView(title)
-        outer.addView(subtitle)
-        outer.addView(status)
-
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val chatTab = Button(this).apply { text = "วงสนทนา"; setOnClickListener { showChat() } }
-        val settingsTab = Button(this).apply { text = "ตั้งค่า"; setOnClickListener { showSettings() } }
-        val pluginsTab = Button(this).apply { text = "Plugins"; setOnClickListener { startActivity(android.content.Intent(this@MainActivity, PluginManagerActivity::class.java)) } }
-        tabs.addView(chatTab, LinearParams(0, -2, 1f))
-        tabs.addView(settingsTab, LinearParams(0, -2, 1f))
-        tabs.addView(pluginsTab, LinearParams(0, -2, 1f))
-        outer.addView(tabs)
-
-        scroll = ScrollView(this)
-        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
-        scroll.addView(log)
-        outer.addView(scroll, LinearParams(-1, 0, 1f))
-
-        prompt = EditText(this).apply {
-            hint = "พิมพ์หัวข้อหรือโจทย์ให้ AI Council..."
-            minLines = 2
-            maxLines = 4
-            setPadding(12, 10, 12, 10)
-            setBackgroundColor(0xFFFFFFFF.toInt())
-        }
-        outer.addView(prompt, LinearParams(-1, -2))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val send = Button(this).apply {
-            text = "เริ่มประชุม"
-            setOnClickListener { startCouncil() }
-        }
-        val clear = Button(this).apply {
-            text = "ล้าง"
-            setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL", "เริ่มวงสนทนาใหม่แล้ว") }
-        }
-        actions.addView(send, LinearParams(0, -2, 1f))
-        actions.addView(Button(this).apply { text = "ใช้ Tool"; setOnClickListener { showPluginTools() } }, LinearParams(0, -2, 1f))
-        actions.addView(clear, LinearParams(0, -2, 1f))
-        outer.addView(actions)
-        setContentView(outer)
+        window.statusBarColor = android.graphics.Color.rgb(9, 10, 18)
+        window.navigationBarColor = android.graphics.Color.rgb(9, 10, 18)
+        window.decorView.systemUiVisibility = 0
+        setContentView(buildChatAgain())
     }
 
     private fun showChat() {
@@ -124,8 +66,8 @@ class MainActivity : Activity() {
     private fun showSettings() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 18)
-            setBackgroundColor(0xFFF5F6FA.toInt())
+            setPadding(dp(18), dp(16), dp(18), dp(20))
+            setBackgroundColor(0xFF090A12.toInt())
         }
         panel.addView(label("การตั้งค่า AI"))
         mode = Spinner(this).apply {
@@ -257,7 +199,7 @@ class MainActivity : Activity() {
         panel.addView(save)
         val back = Button(this).apply { text = "กลับวงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }
         panel.addView(back)
-        setContentView(ScrollView(this).apply { addView(panel) })
+        setContentView(ScrollView(this).apply { setBackgroundColor(0xFF090A12.toInt()); addView(panel) })
     }
 
     private fun saveConnectorDraft(memberIndex: Int): Boolean {
@@ -323,34 +265,216 @@ class MainActivity : Activity() {
         }
     }
     private fun buildChatAgain(): View {
-        // Rebuild the main workspace while retaining settings.
+        val bg = 0xFF090A12.toInt()
+        val panel = 0xFF151827.toInt()
+        val accent = 0xFF9B82FF.toInt()
+        val muted = 0xFF969BB3.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 18, 18, 12)
-            setBackgroundColor(0xFFF5F6FA.toInt())
+            setPadding(dp(18), dp(18), dp(18), dp(14))
+            setBackgroundColor(bg)
         }
-        root.addView(label("✦ AI COUNCIL"))
-        root.addView(label("Multi-agent discussion workspace"))
-        status = label(if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● External AI connectors")
-        root.addView(status)
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        tabs.addView(Button(this).apply { text = "วงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }, LinearParams(0,-2,1f))
-        tabs.addView(Button(this).apply { text = "ตั้งค่า"; setOnClickListener { showSettings() } }, LinearParams(0,-2,1f))
-        tabs.addView(Button(this).apply { text = "Plugins"; setOnClickListener { startActivity(android.content.Intent(this@MainActivity, PluginManagerActivity::class.java)) } }, LinearParams(0,-2,1f))
-        root.addView(tabs)
-        scroll = ScrollView(this)
-        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,8,0,8) }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val mark = TextView(this).apply {
+            text = "✦"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = rounded(accent, 15)
+        }
+        header.addView(mark, LinearParams(dp(46), dp(46)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        brand.addView(styledText("AI COUNCIL", 20f, 0xFFF5F2FF.toInt(), true))
+        brand.addView(styledText("THE INTELLIGENCE ROOM", 9f, muted, true))
+        header.addView(brand, LinearParams(0, -2, 1f))
+        val state = TextView(this).apply {
+            text = if (prefs.getInt("mode", 0) == 0) "●  DEMO" else "●  CONNECTED"
+            textSize = 10f
+            setTextColor(0xFF71DDB0.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(0xFF172B29.toInt(), 30, 0xFF285447.toInt())
+        }
+        header.addView(state)
+        root.addView(header)
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = rounded(0xFF171A2B.toInt(), 22, 0xFF343052.toInt())
+        }
+        val heroLabel = styledText("COUNCIL SESSION  /  001", 10f, accent, true)
+        hero.addView(heroLabel)
+        val heroTitle = styledText("Bring an idea.\nGet multiple perspectives.", 23f, 0xFFF7F5FF.toInt(), true)
+        heroTitle.setPadding(0, dp(9), 0, dp(6))
+        hero.addView(heroTitle)
+        hero.addView(styledText("Two AI minds. One shared discussion.", 12f, muted, false))
+        val heroParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18); bottomMargin = dp(18) }
+        root.addView(hero, heroParams)
+
+        root.addView(styledText("COUNCIL MEMBERS", 10f, muted, true))
+        val members = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val p1 = prefs.getInt("provider1", 0).coerceIn(0, 2)
+        val p2 = prefs.getInt("provider2", p1).coerceIn(0, 2)
+        val providers = listOf("OPENAI COMPATIBLE", "ANTHROPIC", "GOOGLE GEMINI")
+        fun memberCard(name: String, role: String, provider: String, number: String): LinearLayout {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(13), dp(12), dp(13))
+                background = rounded(panel, 18, 0xFF292D40.toInt())
+            }
+            card.addView(styledText(number, 9f, accent, true))
+            val n = styledText(name, 15f, 0xFFF2F0FA.toInt(), true)
+            n.setPadding(0, dp(6), 0, dp(3))
+            card.addView(n)
+            card.addView(styledText(role, 10f, muted, false))
+            val providerText = styledText(provider, 8f, 0xFFB9A9FF.toInt(), true)
+            providerText.setPadding(0, dp(9), 0, 0)
+            card.addView(providerText)
+            return card
+        }
+        val member1 = memberCard(
+            prefs.getString("a1n", "Analyst") ?: "Analyst",
+            prefs.getString("a1r", "Analysis & strategy") ?: "Analysis & strategy",
+            providers[p1], "01  /  ANALYST"
+        )
+        val member2 = memberCard(
+            prefs.getString("a2n", "Critic") ?: "Critic",
+            prefs.getString("a2r", "Review & challenge") ?: "Review & challenge",
+            providers[p2], "02  /  REVIEWER"
+        )
+        members.addView(member1, LinearParams(0, -2, 1f))
+        members.addView(Space(this), LinearParams(dp(10), 1))
+        members.addView(member2, LinearParams(0, -2, 1f))
+        val memberParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10); bottomMargin = dp(16) }
+        root.addView(members, memberParams)
+
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        section.addView(styledText("MEETING TRANSCRIPT", 10f, muted, true), LinearParams(0, -2, 1f))
+        section.addView(styledText("LIVE WORKSPACE", 9f, 0xFF71DDB0.toInt(), true))
+        root.addView(section)
+
+        scroll = ScrollView(this).apply { isFillViewport = true }
+        log = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
         scroll.addView(log)
-        root.addView(scroll, LinearParams(-1,0,1f))
-        prompt = EditText(this).apply { hint = "พิมพ์หัวข้อหรือโจทย์..."; minLines = 2; maxLines = 4; setPadding(12,10,12,10); setBackgroundColor(-1) }
-        root.addView(prompt)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Button(this).apply { text = "เริ่มประชุม"; setOnClickListener { startCouncil() } }, LinearParams(0,-2,1f))
-        actions.addView(Button(this).apply { text = "ใช้ Tool"; setOnClickListener { showPluginTools() } }, LinearParams(0,-2,1f))
-        actions.addView(Button(this).apply { text = "ล้าง"; setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL","เริ่มวงสนทนาใหม่แล้ว") } }, LinearParams(0,-2,1f))
-        root.addView(actions)
-        addMessage("AI COUNCIL", "พร้อมประชุมแล้ว")
+        root.addView(scroll, LinearParams(-1, 0, 1f))
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = rounded(0xFF171A27.toInt(), 20, 0xFF30344A.toInt())
+        }
+        prompt = EditText(this).apply {
+            hint = "What should the Council think about?"
+            minLines = 2
+            maxLines = 4
+            textSize = 14f
+            setTextColor(0xFFF4F1FF.toInt())
+            setHintTextColor(0xFF777D96.toInt())
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(0xFF101320.toInt(), 13, 0xFF292E42.toInt())
+        }
+        composer.addView(prompt)
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tools = Button(this).apply {
+            text = "＋  PLUGINS"
+            styleAction(this, false)
+            setOnClickListener { showPluginTools() }
+        }
+        val clear = Button(this).apply {
+            text = "CLEAR"
+            styleAction(this, false)
+            setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL", "เริ่มวงสนทนาใหม่แล้ว") }
+        }
+        val send = Button(this).apply {
+            text = "START MEETING  ↗"
+            styleAction(this, true)
+            setOnClickListener { startCouncil() }
+        }
+        controls.addView(tools, LinearParams(-2, dp(48)))
+        controls.addView(clear, LinearParams(-2, dp(48)))
+        controls.addView(Space(this), LinearParams(0, 1, 1f))
+        controls.addView(send, LinearParams(-2, dp(48)))
+        val controlParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        composer.addView(controls, controlParams)
+        val composerParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
+        root.addView(composer, composerParams)
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, dp(9), 0, 0)
+        }
+        val meeting = Button(this).apply {
+            text = "◉  MEETING"
+            styleAction(this, true)
+            setOnClickListener { setContentView(buildChatAgain()) }
+        }
+        val settings = Button(this).apply {
+            text = "⚙  SETTINGS"
+            styleAction(this, false)
+            setOnClickListener { showSettings() }
+        }
+        val plugins = Button(this).apply {
+            text = "⌘  PLUGINS"
+            styleAction(this, false)
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity, PluginManagerActivity::class.java)) }
+        }
+        nav.addView(meeting, LinearParams(0, dp(44), 1f))
+        nav.addView(settings, LinearParams(0, dp(44), 1f))
+        nav.addView(plugins, LinearParams(0, dp(44), 1f))
+        root.addView(nav)
+
+        addMessage("AI COUNCIL", "ห้องประชุมพร้อมแล้ว เลือกประเด็นที่อยากให้สมาชิกช่วยกันคิดได้เลย")
         return root
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int, stroke: Int? = null): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != null) setStroke(dp(1), stroke)
+        }
+
+    private fun styledText(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+
+    private fun styleAction(button: Button, primary: Boolean) {
+        button.isAllCaps = false
+        button.textSize = 10f
+        button.setTypeface(null, android.graphics.Typeface.BOLD)
+        button.setTextColor(if (primary) 0xFFFFFFFF.toInt() else 0xFFC9C3E7.toInt())
+        button.background = rounded(
+            if (primary) 0xFF8065E8.toInt() else 0xFF202337.toInt(),
+            13,
+            if (primary) 0xFF9B82FF.toInt() else 0xFF353A52.toInt()
+        )
+        button.minHeight = dp(44)
+        button.minimumHeight = dp(44)
+        button.setPadding(dp(12), 0, dp(12), 0)
+        if (android.os.Build.VERSION.SDK_INT >= 21) button.stateListAnimator = null
     }
 
     private fun loadSettings() {
@@ -418,14 +542,14 @@ class MainActivity : Activity() {
         hint = hintText
         setSingleLine(false)
         maxLines = 2
-        setPadding(10, 6, 10, 6)
+        setPadding(dp(12), dp(9), dp(12), dp(9))
     }
 
     private fun label(value: String) = TextView(this).apply {
         text = value
         textSize = 14f
-        setTextColor(0xFF33384D.toInt())
-        setPadding(2, 8, 2, 8)
+        setTextColor(0xFFECEAF5.toInt())
+        setPadding(2, dp(10), 2, dp(7))
     }
 
     private fun addMessage(who: String, body: String) {
@@ -434,9 +558,9 @@ class MainActivity : Activity() {
             setPadding(12, 10, 12, 10)
             setBackgroundColor(0xFFFFFFFF.toInt())
         }
-        card.addView(TextView(this).apply { text = who; textSize = 13f; setTextColor(0xFF5B55A4.toInt()) })
-        card.addView(TextView(this).apply { text = body; textSize = 14f; setTextColor(0xFF25283A.toInt()); setPadding(0, 5, 0, 0) })
-        val gap = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+        card.addView(TextView(this).apply { text = who; textSize = 12f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFB8A7FF.toInt()) })
+        card.addView(TextView(this).apply { text = body; textSize = 14f; setTextColor(0xFFECEAF5.toInt()); setPadding(0, dp(6), 0, 0) })
+        val gap = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         log.addView(card, gap)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
