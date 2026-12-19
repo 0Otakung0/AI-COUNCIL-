@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var mode: Spinner
     private var busy = false
     private var pendingToolContext = ""
+    private var skipToolPlannerOnce = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -337,7 +338,7 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 // The model may suggest a connected MCP tool, but execution always requires user approval.
-                if (local) {
+                if (local && !skipToolPlannerOnce) {
                     val rawTools = getSharedPreferences("council_plugins", MODE_PRIVATE).getString("tools_json", "[]") ?: "[]"
                     val availableTools = runCatching { JSONArray(rawTools) }.getOrElse { JSONArray() }
                     if (availableTools.length() > 0) {
@@ -377,6 +378,7 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+                skipToolPlannerOnce = false
                 val first = if (local) callModel(a1, r1, "วิเคราะห์หัวข้อนี้และเสนอแนวทางอย่างมีเหตุผล: $topic", emptyList())
                     else "ข้อเสนอเริ่มต้น: แบ่งโจทย์ออกเป็นเป้าหมายหลัก วิเคราะห์ข้อจำกัด และเลือกแนวทางที่ทำได้จริงสำหรับ: $topic"
                 runOnUiThread { addMessage(a1, first) }
@@ -397,6 +399,7 @@ class MainActivity : Activity() {
     private fun startCouncilWithoutPlanner(topic: String) {
         // The declined suggestion is not executed; the next round proceeds normally.
         pendingToolContext = ""
+        skipToolPlannerOnce = true
         val typed = prompt.text.toString().trim()
         if (typed.isBlank()) prompt.setText(topic.substringBefore("\\n\\nผลลัพธ์จาก Plugin Tool"))
         startCouncil()
