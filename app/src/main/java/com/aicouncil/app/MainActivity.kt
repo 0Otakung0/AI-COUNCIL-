@@ -299,8 +299,15 @@ class MainActivity : Activity() {
                         val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                         if (code !in 200..299) throw IllegalStateException("HTTP $code: ${raw.take(400)}")
                         if (conn.contentType?.contains("text/event-stream", true) == true) {
-                            return raw.split("\\n\\n").asSequence().flatMap { it.lineSequence() }.filter { it.startsWith("data:") }
-                                .mapNotNull { line -> runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() }.firstOrNull() ?: JSONObject()
+                            val events = raw.split("\n\n").mapNotNull { block ->
+                                val data = block.lineSequence()
+                                    .filter { it.startsWith("data:") }
+                                    .joinToString("\n") { it.removePrefix("data:").trimStart() }
+                                data.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+                            }
+                            return events.firstOrNull { it.opt("id")?.toString() == "1" }
+                                ?: events.firstOrNull()
+                                ?: JSONObject()
                         }
                         return if (raw.isBlank()) JSONObject() else JSONObject(raw.trim())
                     } finally { conn.disconnect() }
@@ -320,12 +327,15 @@ class MainActivity : Activity() {
 
     private fun startCouncil() {
         val typedTopic = prompt.text.toString().trim()
-        val topic = if (pendingToolContext.isBlank()) typedTopic else "$typedTopic\n\nผลลัพธ์จาก Plugin Tool ที่ผู้ใช้อนุมัติ:\n$pendingToolContext"
-        pendingToolContext = ""
-        if (typedTopic.isEmpty() || busy) {
-            if (topic.isEmpty()) Toast.makeText(this, "กรุณาพิมพ์โจทย์ก่อน", Toast.LENGTH_SHORT).show()
+        if (typedTopic.isEmpty()) {
+            Toast.makeText(this, "กรุณาพิมพ์โจทย์ก่อน", Toast.LENGTH_SHORT).show()
             return
         }
+        if (busy) return
+        val toolContext = pendingToolContext
+        val topic = if (toolContext.isBlank()) typedTopic else "$typedTopic\n\nผลลัพธ์จาก Plugin Tool ที่ผู้ใช้อนุมัติ:\n$toolContext"
+        // Consume the tool result only after the request has passed validation.
+        pendingToolContext = ""
         busy = true
         val s = prefs
         val a1 = s.getString("a1n", "Analyst") ?: "Analyst"
@@ -401,7 +411,7 @@ class MainActivity : Activity() {
         pendingToolContext = ""
         skipToolPlannerOnce = true
         val typed = prompt.text.toString().trim()
-        if (typed.isBlank()) prompt.setText(topic.substringBefore("\\n\\nผลลัพธ์จาก Plugin Tool"))
+        if (typed.isBlank()) prompt.setText(topic.substringBefore("\n\nผลลัพธ์จาก Plugin Tool"))
         startCouncil()
     }
 
