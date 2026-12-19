@@ -295,7 +295,7 @@ class MainActivity : Activity() {
         brand.addView(styledText("THE INTELLIGENCE ROOM", 9f, muted, true))
         header.addView(brand, LinearParams(0, -2, 1f))
         val state = TextView(this).apply {
-            text = if (prefs.getInt("mode", 0) == 0) "●  DEMO" else "●  CONNECTED"
+            text = if (prefs.getInt("mode", 0) == 0) "●  DEMO MODE" else "●  EXTERNAL AI"
             textSize = 10f
             setTextColor(0xFF71DDB0.toInt())
             setPadding(dp(10), dp(8), dp(10), dp(8))
