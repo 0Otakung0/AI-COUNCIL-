@@ -127,13 +127,24 @@ class MainActivity : Activity() {
         val save = Button(this).apply {
             text = "บันทึกการตั้งค่า"
             setOnClickListener {
+                val endpointValue = endpoint.text.toString().trim()
+                if (mode.selectedItemPosition == 1 && endpointValue.isNotEmpty()) {
+                    val valid = runCatching {
+                        val parsed = URL(endpointValue)
+                        parsed.protocol == "http" || parsed.protocol == "https"
+                    }.getOrDefault(false)
+                    if (!valid) {
+                        endpoint.error = "URL ต้องขึ้นต้นด้วย http:// หรือ https://"
+                        return@setOnClickListener
+                    }
+                }
                 prefs.edit()
                     .putInt("mode", mode.selectedItemPosition)
                     .putString("a1n", agent1Name.text.toString())
                     .putString("a1r", agent1Role.text.toString())
                     .putString("a2n", agent2Name.text.toString())
                     .putString("a2r", agent2Role.text.toString())
-                    .putString("endpoint", endpoint.text.toString())
+                    .putString("endpoint", endpointValue)
                     .putString("model", model.text.toString())
                     .putString("key", apiKey.text.toString()).apply()
                 status.text = if (mode.selectedItemPosition == 0) "● Demo mode" else "● Local AI mode"
@@ -141,6 +152,7 @@ class MainActivity : Activity() {
                 setContentView(buildChatAgain())
             }
         }
+        // Restore saved settings whenever the settings screen is opened.
         mode.setSelection(prefs.getInt("mode", 0).coerceIn(0, 1))
         agent1Name.setText(prefs.getString("a1n", "Analyst"))
         agent1Role.setText(prefs.getString("a1r", "วิเคราะห์โจทย์และเสนอแนวทาง"))
@@ -157,6 +169,7 @@ class MainActivity : Activity() {
     }
 
     private fun buildChatAgain(): View {
+        // Rebuild the main workspace while retaining settings.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(18, 18, 18, 12)
@@ -185,6 +198,7 @@ class MainActivity : Activity() {
     }
 
     private fun loadSettings() {
+        // Settings are loaded when opening the settings page; keep defaults useful for first launch.
         status.text = if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● Local AI mode"
     }
 
