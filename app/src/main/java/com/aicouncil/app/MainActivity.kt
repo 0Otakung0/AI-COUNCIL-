@@ -1,6 +1,7 @@
 package com.aicouncil.app
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -27,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var apiKey: EditText
     private lateinit var mode: Spinner
     private var busy = false
+    private var pendingToolContext = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +96,7 @@ class MainActivity : Activity() {
             setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL", "เริ่มวงสนทนาใหม่แล้ว") }
         }
         actions.addView(send, LinearParams(0, -2, 1f))
+        actions.addView(Button(this).apply { text = "ใช้ Tool"; setOnClickListener { showPluginTools() } }, LinearParams(0, -2, 1f))
         actions.addView(clear, LinearParams(0, -2, 1f))
         outer.addView(actions)
         setContentView(outer)
@@ -194,6 +197,7 @@ class MainActivity : Activity() {
         root.addView(prompt)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(Button(this).apply { text = "เริ่มประชุม"; setOnClickListener { startCouncil() } }, LinearParams(0,-2,1f))
+        actions.addView(Button(this).apply { text = "ใช้ Tool"; setOnClickListener { showPluginTools() } }, LinearParams(0,-2,1f))
         actions.addView(Button(this).apply { text = "ล้าง"; setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL","เริ่มวงสนทนาใหม่แล้ว") } }, LinearParams(0,-2,1f))
         root.addView(actions)
         addMessage("AI COUNCIL", "พร้อมประชุมแล้ว")
@@ -232,9 +236,91 @@ class MainActivity : Activity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    private fun showPluginTools() {
+        val raw = getSharedPreferences("council_plugins", MODE_PRIVATE).getString("tools_json", "[]") ?: "[]"
+        val tools = runCatching { JSONArray(raw) }.getOrElse { JSONArray() }
+        if (tools.length() == 0) {
+            AlertDialog.Builder(this).setTitle("ยังไม่มี Plugin Tools")
+                .setMessage("ไปที่หน้า Plugins เชื่อมต่อ MCP Server และค้นหา Tools ก่อน")
+                .setPositiveButton("เปิด Plugins") { _, _ -> startActivity(android.content.Intent(this, PluginManagerActivity::class.java)) }
+                .setNegativeButton("ปิด", null).show()
+            return
+        }
+        val names = Array(tools.length()) { i ->
+            val item = tools.optJSONObject(i)
+            "${item?.optString("name")} — ${item?.optString("description", "").orEmpty()}".take(110)
+        }
+        AlertDialog.Builder(this).setTitle("เลือก Plugin Tool")
+            .setItems(names) { _, which ->
+                val tool = tools.optJSONObject(which) ?: return@setItems
+                val toolName = tool.optString("name")
+                val schema = tool.optJSONObject("inputSchema") ?: JSONObject()
+                val argsInput = EditText(this).apply { setText("{}"); minLines = 3; gravity = Gravity.TOP; hint = "Tool arguments (JSON)" }
+                AlertDialog.Builder(this).setTitle("อนุมัติการเรียก $toolName")
+                    .setMessage("ตรวจสอบ Arguments ก่อนเรียก Tool: ${schema.toString().take(900)}")
+                    .setView(argsInput).setNegativeButton("ยกเลิก", null)
+                    .setPositiveButton("อนุมัติและเรียก") { _, _ ->
+                        val args = runCatching { JSONObject(argsInput.text.toString()) }.getOrElse {
+                            Toast.makeText(this, "JSON ไม่ถูกต้อง", Toast.LENGTH_SHORT).show()
+                            return@setPositiveButton
+                        }
+                        callPluginTool(toolName, args)
+                    }.show()
+            }.setNegativeButton("ยกเลิก", null).show()
+    }
+
+    private fun callPluginTool(toolName: String, args: JSONObject) {
+        val server = getSharedPreferences("council_plugins", MODE_PRIVATE)
+        val address = server.getString("url", "")?.trim().orEmpty()
+        if (address.isBlank()) { Toast.makeText(this, "กรุณาเชื่อมต่อ MCP Server ก่อน", Toast.LENGTH_SHORT).show(); return }
+        status.text = "กำลังเรียก Plugin Tool: $toolName..."
+        io.execute {
+            try {
+                var session: String? = null
+                var protocol = "2025-03-26"
+                fun rpc(method: String, params: JSONObject, notification: Boolean = false): JSONObject {
+                    val conn = (URL(address).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 12000; readTimeout = 30000; doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Accept", "application/json, text/event-stream")
+                        if (method != "initialize") setRequestProperty("MCP-Protocol-Version", protocol)
+                        session?.let { setRequestProperty("Mcp-Session-Id", it) }
+                        server.getString("token", "")?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Authorization", "Bearer $it") }
+                    }
+                    try {
+                        val body = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
+                        if (!notification) body.put("id", 1)
+                        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                        conn.getHeaderField("Mcp-Session-Id")?.takeIf { it.isNotBlank() }?.let { session = it }
+                        val code = conn.responseCode
+                        if (notification && code in 200..299) return JSONObject()
+                        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                        val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                        if (code !in 200..299) throw IllegalStateException("HTTP $code: ${raw.take(400)}")
+                        if (conn.contentType?.contains("text/event-stream", true) == true) {
+                            return raw.split("\\n\\n").asSequence().flatMap { it.lineSequence() }.filter { it.startsWith("data:") }
+                                .mapNotNull { line -> runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() }.firstOrNull() ?: JSONObject()
+                        }
+                        return if (raw.isBlank()) JSONObject() else JSONObject(raw.trim())
+                    } finally { conn.disconnect() }
+                }
+                val init = rpc("initialize", JSONObject().put("protocolVersion", protocol).put("capabilities", JSONObject())
+                    .put("clientInfo", JSONObject().put("name", "AI COUNCIL Android").put("version", "0.3.0")))
+                if (init.has("error")) throw IllegalStateException(init.optJSONObject("error")?.optString("message") ?: "MCP initialize failed")
+                protocol = init.optJSONObject("result")?.optString("protocolVersion")?.takeIf { it.isNotBlank() } ?: protocol
+                rpc("notifications/initialized", JSONObject(), true)
+                val result = rpc("tools/call", JSONObject().put("name", toolName).put("arguments", args))
+                if (result.has("error")) throw IllegalStateException(result.optJSONObject("error")?.optString("message") ?: "Tool call failed")
+                val pretty = result.toString(2).take(6000)
+                runOnUiThread { pendingToolContext = pretty; status.text = "Tool $toolName ทำงานแล้ว · ผลลัพธ์พร้อมส่งให้ Agents"; addMessage("Plugin Tool · $toolName", pretty); Toast.makeText(this, "นำผลลัพธ์ไปใช้ในการประชุมครั้งถัดไปแล้ว", Toast.LENGTH_LONG).show() }
+            } catch (e: Exception) { runOnUiThread { status.text = "Plugin Tool error: ${e.message}"; addMessage("Plugin Tool error", e.message ?: "เรียก Tool ไม่สำเร็จ") } }
+        }
+    }
+
     private fun startCouncil() {
-        val topic = prompt.text.toString().trim()
-        if (topic.isEmpty() || busy) {
+        val typedTopic = prompt.text.toString().trim()
+        val topic = if (pendingToolContext.isBlank()) typedTopic else "$typedTopic\n\nผลลัพธ์จาก Plugin Tool ที่ผู้ใช้อนุมัติ:\n$pendingToolContext"
+        if (typedTopic.isEmpty() || busy) {
             if (topic.isEmpty()) Toast.makeText(this, "กรุณาพิมพ์โจทย์ก่อน", Toast.LENGTH_SHORT).show()
             return
         }
