@@ -359,8 +359,8 @@ class MainActivity : Activity() {
                                 .put("description", item.optString("description", ""))
                                 .put("inputSchema", item.optJSONObject("inputSchema") ?: JSONObject()))
                         }
-                        val plannerPrompt = "โจทย์ผู้ใช้:\\n" + topic + "\\n\\nTools ที่เชื่อมต่อ:\\n" + catalog.toString() +
-                            "\\n\\nตอบเป็น JSON เท่านั้น: {\\"action\\":\\"call_tool\\",\\"tool\\":\\"ชื่อจากรายการเท่านั้น\\",\\"arguments\\":{},\\"reason\\":\\"เหตุผล\\"} หรือ {\\"action\\":\\"answer\\"} หากไม่จำเป็นต้องใช้ Tool"
+                        val plannerPrompt = "โจทย์ผู้ใช้:\n" + topic + "\n\nTools ที่เชื่อมต่อ:\n" + catalog.toString() +
+                            "\n\nตอบเป็น JSON เท่านั้น: {\\"action\\":\\"call_tool\\",\\"tool\\":\\"ชื่อจากรายการเท่านั้น\\",\\"arguments\\":{},\\"reason\\":\\"เหตุผล\\"} หรือ {\\"action\\":\\"answer\\"} หากไม่จำเป็นต้องใช้ Tool"
                         val plannerText = callModel("Tool Planner", "เลือก Tool ที่จำเป็น ห้ามแต่งชื่อหรือ arguments", plannerPrompt, emptyList())
                         val jsonText = plannerText.substringAfter("{", "").let { "{" + it.substringBeforeLast("}", "") + "}" }
                         val plan = runCatching { JSONObject(jsonText) }.getOrNull()
@@ -376,8 +376,8 @@ class MainActivity : Activity() {
                                     busy = false
                                     AlertDialog.Builder(this@MainActivity)
                                         .setTitle("Agent แนะนำ Plugin Tool")
-                                        .setMessage("Tool: " + selectedName + "\\nเหตุผล: " + reason +
-                                            "\\n\\nInput schema: " + schemaText + "\\n\\nArguments ที่ Agent เสนอ: " + args.toString())
+                                        .setMessage("Tool: " + selectedName + "\nเหตุผล: " + reason +
+                                            "\n\nInput schema: " + schemaText + "\n\nArguments ที่ Agent เสนอ: " + args.toString())
                                         .setNegativeButton("ไม่ใช้ Tool") { _, _ -> startCouncilWithoutPlanner(topic) }
                                         .setPositiveButton("อนุมัติ Tool") { _, _ -> callPluginTool(selectedName, args) }
                                         .setOnCancelListener { busy = false }
