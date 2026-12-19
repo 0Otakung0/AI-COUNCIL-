@@ -92,6 +92,10 @@ class PluginManagerActivity : Activity() {
             urlInput.error = "URL ต้องเป็น http:// หรือ https://"
             return
         }
+        // Persist the credentials before initialize: rpc() reads the saved token for every request,
+        // including the first initialize call.
+        prefs.edit().putString("name", label).putString("url", address)
+            .putString("token", tokenInput.text.toString().trim()).apply()
         status.text = "กำลังเชื่อมต่อ..."
         toolsBox.removeAllViews()
         io.execute {
@@ -108,8 +112,6 @@ class PluginManagerActivity : Activity() {
                 rpc("notifications/initialized", JSONObject(), notification = true)
                 val result = rpc("tools/list", JSONObject())
                 val toolList = result.optJSONObject("result")?.optJSONArray("tools") ?: JSONArray()
-                prefs.edit().putString("name", label).putString("url", address)
-                    .putString("token", tokenInput.text.toString().trim()).apply()
                 runOnUiThread {
                     status.text = "เชื่อมต่อแล้ว · พบ ${toolList.length()} Tools"
                     for (i in 0 until toolList.length()) {
