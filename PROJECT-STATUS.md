@@ -16,7 +16,8 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Native Kotlin Android UI (programmatic Views; no Compose).
 - Two configurable agents and a shared one-round discussion flow.
 - Demo mode with scripted responses (not a real language model).
-- Optional OpenAI-compatible Chat Completions endpoint using HttpURLConnection.
+- Provider adapter layer with OpenAI-compatible Chat Completions, native Anthropic Messages, and native Google Gemini generateContent request/response handling using HttpURLConnection.
+- Separate provider selection, model ID, and credentials for each of the two built-in Council member seats; member 2 can inherit member 1 settings when using the same provider.
 - Settings persisted with SharedPreferences.
 - MCP Streamable HTTP connection, initialization, protocol/session headers, tool discovery, and tool calls.
 - MCP tool catalog and manual JSON arguments dialog.
@@ -33,16 +34,16 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 
 ## In progress / not yet verified
 - Provider-neutral `AIProviderAdapter` contract and the first `OpenAICompatibleAdapter` implementation are now in place; Anthropic and Gemini adapters are not implemented yet.
-- Current app still has only two configurable agents sharing one OpenAI-compatible endpoint; it is not yet a multi-provider member system.
+- Current app still has two built-in member seats; it can now select OpenAI-compatible, Anthropic, or Gemini connectors per seat, but dynamic member management and larger councils are not implemented.
 - Provider-specific Anthropic and Gemini connectors are not implemented.
-- A true end-to-end multi-provider meeting has not been tested.
+- A true end-to-end multi-provider meeting has not been tested; live provider tests require the user's own provider credentials and may consume provider quota or incur charges.
 - Physical Android installation, layout, network, and lifecycle testing remain outstanding.
 - Automatic Council resume after an approved AI-proposed tool call is implemented in commits `6e81edf` and `9b8c5c9`; the associated APK workflows must complete successfully before this change is considered build-verified.
 - One MCP server is supported at a time.
 - Planner JSON extraction and schema validation remain limited.
 
 ## Next steps
-1. Keep the provider-neutral adapter contract stable and add tested provider-specific adapters (Anthropic Messages and Gemini) without changing the current OpenAI-compatible behavior.
+1. Complete CI validation of the native Anthropic/Gemini adapter implementation, then perform opt-in live connection tests with provider credentials; never expose keys in logs or source.
 2. Introduce configurable AI Member profiles (provider, model, role, enabled state, connection status).
 3. Add a multi-member meeting orchestrator that dispatches to each enabled connector and collects normalized responses.
 4. Add provider-specific connectors only with tested request/response handling and explicit credential/cost disclosure.
@@ -62,6 +63,7 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - This is an initial multi-endpoint foundation, not yet a full multi-provider implementation: both members currently use the same OpenAI-compatible request/response format.
 - Native Anthropic Messages and Google Gemini connectors, dynamic member management beyond the two built-in seats, and full round-robin multi-member orchestration remain future work.
 - Settings include separate 'save and test connection' actions for member 1 and member 2. The test sends a minimal Chat Completions request and displays either the model response or the HTTP/network error. CI build #27 passed; physical-device testing remains outstanding.
-- Commit `08a8ffb` adds `AIProviderAdapter` and `OpenAICompatibleAdapter`; commit `5c9bbee` routes the existing model call through this adapter. This is a refactoring foundation only: no new provider is enabled by this change.
+- Commits `08a8ffb` and `5c9bbee` add the provider-neutral adapter contract and route the existing OpenAI-compatible call through it.
+- Commits `55fa3d4`, `595f5b7`, `36c1bed`, `a676ffb`, and `0c7c13e` add native Anthropic/Gemini adapters, provider selection per member, request/response normalization, and provider-specific credential/endpoint validation. CI and live API verification are pending.
 - Approved AI-proposed tool calls now resume the Council automatically after a successful tool response (commits `6e81edf`, `9b8c5c9`). Workflow runs #29 and #30 are still being checked.
 - API keys are stored in app SharedPreferences in this MVP; secure encrypted credential storage should be implemented before production use. Do not commit keys.
