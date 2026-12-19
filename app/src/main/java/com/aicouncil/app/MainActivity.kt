@@ -596,10 +596,14 @@ class MainActivity : Activity() {
             ?: if (!member2UsesDifferentProvider) prefs.getString("key", "")?.trim().orEmpty() else ""
         if (modelName.isBlank()) throw IllegalStateException("กรุณาตั้งค่า Model ID ของสมาชิกนี้ก่อน")
         if (providerIndex != 0 && memberKey.isBlank()) throw IllegalStateException("กรุณากรอก API Key ของผู้ให้บริการนี้")
-        val urlText = adapter.resolveEndpoint(
-            if (useSecond && configuredEndpoint.isNotBlank()) configuredEndpoint else prefs.getString("endpoint", "")?.trim().orEmpty(),
-            modelName
-        )
+        val endpointForMember = if (useSecond) {
+            configuredEndpoint.ifBlank {
+                if (!member2UsesDifferentProvider) prefs.getString("endpoint", "")?.trim().orEmpty() else ""
+            }
+        } else {
+            prefs.getString("endpoint", "")?.trim().orEmpty()
+        }
+        val urlText = adapter.resolveEndpoint(endpointForMember, modelName)
         val parsedUrl = URL(urlText)
         if (parsedUrl.protocol !in listOf("http", "https")) {
             throw IllegalStateException("Endpoint ต้องขึ้นต้นด้วย http:// หรือ https://")
