@@ -1,0 +1,296 @@
+package com.aicouncil.app
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+class MainActivity : Activity() {
+    private val io = Executors.newSingleThreadExecutor()
+    private val prefs by lazy { getSharedPreferences("council", MODE_PRIVATE) }
+    private lateinit var log: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var prompt: EditText
+    private lateinit var status: TextView
+    private lateinit var agent1Name: EditText
+    private lateinit var agent1Role: EditText
+    private lateinit var agent2Name: EditText
+    private lateinit var agent2Role: EditText
+    private lateinit var endpoint: EditText
+    private lateinit var model: EditText
+    private lateinit var apiKey: EditText
+    private lateinit var mode: Spinner
+    private var busy = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        loadSettings()
+        addMessage("AI COUNCIL", "พร้อมประชุมแล้ว เลือก Demo เพื่อทดลอง หรือกำหนด Local AI endpoint ในการตั้งค่า")
+    }
+
+    private fun buildUi() {
+        val outer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 18, 18, 12)
+            setBackgroundColor(0xFFF5F6FA.toInt())
+        }
+        val title = TextView(this).apply {
+            text = "✦ AI COUNCIL"
+            textSize = 25f
+            setTextColor(0xFF20243A.toInt())
+            setPadding(2, 4, 2, 2)
+        }
+        val subtitle = TextView(this).apply {
+            text = "Multi-agent discussion workspace"
+            textSize = 12f
+            setTextColor(0xFF697087.toInt())
+        }
+        status = TextView(this).apply {
+            text = "● Demo mode"
+            textSize = 12f
+            setTextColor(0xFF247A54.toInt())
+            setPadding(0, 10, 0, 8)
+        }
+        outer.addView(title)
+        outer.addView(subtitle)
+        outer.addView(status)
+
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val chatTab = Button(this).apply { text = "วงสนทนา"; setOnClickListener { showChat() } }
+        val settingsTab = Button(this).apply { text = "ตั้งค่า"; setOnClickListener { showSettings() } }
+        tabs.addView(chatTab, LinearParams(0, -2, 1f))
+        tabs.addView(settingsTab, LinearParams(0, -2, 1f))
+        outer.addView(tabs)
+
+        scroll = ScrollView(this)
+        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
+        scroll.addView(log)
+        outer.addView(scroll, LinearParams(-1, 0, 1f))
+
+        prompt = EditText(this).apply {
+            hint = "พิมพ์หัวข้อหรือโจทย์ให้ AI Council..."
+            minLines = 2
+            maxLines = 4
+            setPadding(12, 10, 12, 10)
+            setBackgroundColor(0xFFFFFFFF.toInt())
+        }
+        outer.addView(prompt, LinearParams(-1, -2))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val send = Button(this).apply {
+            text = "เริ่มประชุม"
+            setOnClickListener { startCouncil() }
+        }
+        val clear = Button(this).apply {
+            text = "ล้าง"
+            setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL", "เริ่มวงสนทนาใหม่แล้ว") }
+        }
+        actions.addView(send, LinearParams(0, -2, 1f))
+        actions.addView(clear, LinearParams(0, -2, 1f))
+        outer.addView(actions)
+        setContentView(outer)
+    }
+
+    private fun showChat() {
+        prompt.visibility = View.VISIBLE
+        scroll.visibility = View.VISIBLE
+    }
+
+    private fun showSettings() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 18)
+            setBackgroundColor(0xFFF5F6FA.toInt())
+        }
+        panel.addView(label("การตั้งค่า AI"))
+        mode = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Demo (ไม่ใช้ API)", "Local / OpenAI-compatible API"))
+        }
+        panel.addView(label("โหมดการทำงาน"))
+        panel.addView(mode)
+        agent1Name = field("ชื่อ Agent 1")
+        agent1Role = field("บทบาท Agent 1")
+        agent2Name = field("ชื่อ Agent 2")
+        agent2Role = field("บทบาท Agent 2")
+        endpoint = field("Chat completions URL เช่น http://192.168.1.10:11434/v1/chat/completions")
+        model = field("Model เช่น llama3.2")
+        apiKey = field("API Key (ไม่จำเป็นสำหรับ local server ที่ไม่ตรวจ key)")
+        apiKey.inputType = 129
+        listOf(agent1Name, agent1Role, agent2Name, agent2Role, endpoint, model, apiKey).forEach { panel.addView(it) }
+        val save = Button(this).apply {
+            text = "บันทึกการตั้งค่า"
+            setOnClickListener {
+                prefs.edit()
+                    .putInt("mode", mode.selectedItemPosition)
+                    .putString("a1n", agent1Name.text.toString())
+                    .putString("a1r", agent1Role.text.toString())
+                    .putString("a2n", agent2Name.text.toString())
+                    .putString("a2r", agent2Role.text.toString())
+                    .putString("endpoint", endpoint.text.toString())
+                    .putString("model", model.text.toString())
+                    .putString("key", apiKey.text.toString()).apply()
+                status.text = if (mode.selectedItemPosition == 0) "● Demo mode" else "● Local AI mode"
+                Toast.makeText(this@MainActivity, "บันทึกแล้ว", Toast.LENGTH_SHORT).show()
+                setContentView(buildChatAgain())
+            }
+        }
+        mode.setSelection(prefs.getInt("mode", 0).coerceIn(0, 1))
+        agent1Name.setText(prefs.getString("a1n", "Analyst"))
+        agent1Role.setText(prefs.getString("a1r", "วิเคราะห์โจทย์และเสนอแนวทาง"))
+        agent2Name.setText(prefs.getString("a2n", "Critic"))
+        agent2Role.setText(prefs.getString("a2r", "ตรวจสอบเหตุผลและหาจุดอ่อน"))
+        endpoint.setText(prefs.getString("endpoint", ""))
+        model.setText(prefs.getString("model", ""))
+        apiKey.setText(prefs.getString("key", ""))
+
+        panel.addView(save)
+        val back = Button(this).apply { text = "กลับวงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }
+        panel.addView(back)
+        setContentView(ScrollView(this).apply { addView(panel) })
+    }
+
+    private fun buildChatAgain(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 18, 18, 12)
+            setBackgroundColor(0xFFF5F6FA.toInt())
+        }
+        root.addView(label("✦ AI COUNCIL"))
+        root.addView(label("Multi-agent discussion workspace"))
+        status = label(if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● Local AI mode")
+        root.addView(status)
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tabs.addView(Button(this).apply { text = "วงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }, LinearParams(0,-2,1f))
+        tabs.addView(Button(this).apply { text = "ตั้งค่า"; setOnClickListener { showSettings() } }, LinearParams(0,-2,1f))
+        root.addView(tabs)
+        scroll = ScrollView(this)
+        log = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,8,0,8) }
+        scroll.addView(log)
+        root.addView(scroll, LinearParams(-1,0,1f))
+        prompt = EditText(this).apply { hint = "พิมพ์หัวข้อหรือโจทย์..."; minLines = 2; maxLines = 4; setPadding(12,10,12,10); setBackgroundColor(-1) }
+        root.addView(prompt)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(Button(this).apply { text = "เริ่มประชุม"; setOnClickListener { startCouncil() } }, LinearParams(0,-2,1f))
+        actions.addView(Button(this).apply { text = "ล้าง"; setOnClickListener { log.removeAllViews(); addMessage("AI COUNCIL","เริ่มวงสนทนาใหม่แล้ว") } }, LinearParams(0,-2,1f))
+        root.addView(actions)
+        addMessage("AI COUNCIL", "พร้อมประชุมแล้ว")
+        return root
+    }
+
+    private fun loadSettings() {
+        status.text = if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● Local AI mode"
+    }
+
+    private fun field(hintText: String): EditText = EditText(this).apply {
+        hint = hintText
+        setSingleLine(false)
+        maxLines = 2
+        setPadding(10, 6, 10, 6)
+    }
+
+    private fun label(value: String) = TextView(this).apply {
+        text = value
+        textSize = 14f
+        setTextColor(0xFF33384D.toInt())
+        setPadding(2, 8, 2, 8)
+    }
+
+    private fun addMessage(who: String, body: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 10, 12, 10)
+            setBackgroundColor(0xFFFFFFFF.toInt())
+        }
+        card.addView(TextView(this).apply { text = who; textSize = 13f; setTextColor(0xFF5B55A4.toInt()) })
+        card.addView(TextView(this).apply { text = body; textSize = 14f; setTextColor(0xFF25283A.toInt()); setPadding(0, 5, 0, 0) })
+        val gap = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 }
+        log.addView(card, gap)
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun startCouncil() {
+        val topic = prompt.text.toString().trim()
+        if (topic.isEmpty() || busy) {
+            if (topic.isEmpty()) Toast.makeText(this, "กรุณาพิมพ์โจทย์ก่อน", Toast.LENGTH_SHORT).show()
+            return
+        }
+        busy = true
+        val s = prefs
+        val a1 = s.getString("a1n", "Analyst") ?: "Analyst"
+        val r1 = s.getString("a1r", "วิเคราะห์โจทย์และเสนอแนวทาง") ?: ""
+        val a2 = s.getString("a2n", "Critic") ?: "Critic"
+        val r2 = s.getString("a2r", "ตรวจสอบเหตุผลและหาจุดอ่อน") ?: ""
+        val local = s.getInt("mode", 0) == 1
+        addMessage("คุณ", topic)
+        addMessage("AI COUNCIL", "กำลังให้ Agent ทั้งสองแลกเปลี่ยนความคิดเห็น...")
+        io.execute {
+            try {
+                val first = if (local) callModel(a1, r1, "วิเคราะห์หัวข้อนี้และเสนอแนวทางอย่างมีเหตุผล: $topic", emptyList())
+                    else "ข้อเสนอเริ่มต้น: แบ่งโจทย์ออกเป็นเป้าหมายหลัก วิเคราะห์ข้อจำกัด และเลือกแนวทางที่ทำได้จริงสำหรับ: $topic"
+                runOnUiThread { addMessage(a1, first) }
+                val secondPrompt = "หัวข้อ: $topic\nความเห็นจาก $a1: $first\n\nในบทบาท $r2 โปรดวิจารณ์ข้อเสนอนี้ ระบุจุดแข็ง จุดที่ยังขาด และข้อเสนอปรับปรุง"
+                val second = if (local) callModel(a2, r2, secondPrompt, listOf(JSONObject().put("role","assistant").put("content", first)))
+                    else "ตรวจสอบข้อเสนอของ $a1 แล้ว: จุดแข็งคือมีการกำหนดเป้าหมายและข้อจำกัด แต่ยังควรตรวจสอบทรัพยากร ความเสี่ยง และเกณฑ์วัดผล ขอเสนอให้เพิ่มขั้นตอนทดลองขนาดเล็กก่อนตัดสินใจ"
+                runOnUiThread {
+                    addMessage(a2, second)
+                    addMessage("AI COUNCIL — สรุป", "ทั้งสอง Agent ได้แลกเปลี่ยนความเห็นครบ 1 รอบแล้ว สามารถส่งโจทย์ใหม่เพื่อเริ่มประชุมรอบถัดไป")
+                    busy = false
+                }
+            } catch (e: Exception) {
+                runOnUiThread { addMessage("ข้อผิดพลาด", e.message ?: "ไม่สามารถเชื่อมต่อ AI ได้"); busy = false }
+            }
+        }
+    }
+
+    private fun callModel(name: String, role: String, userPrompt: String, prior: List<JSONObject>): String {
+        val urlText = prefs.getString("endpoint", "")?.trim().orEmpty()
+        val modelName = prefs.getString("model", "")?.trim().orEmpty()
+        if (urlText.isBlank() || modelName.isBlank()) throw IllegalStateException("กรุณาตั้งค่า Endpoint และ Model ในหน้าตั้งค่าก่อน")
+        val parsedUrl = URL(urlText)
+        if (parsedUrl.protocol !in listOf("http", "https")) {
+            throw IllegalStateException("Endpoint ต้องขึ้นต้นด้วย http:// หรือ https://")
+        }
+        val conn = (parsedUrl.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15000
+            readTimeout = 60000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            prefs.getString("key", "")?.takeIf { it.isNotBlank() }?.let {
+                setRequestProperty("Authorization", "Bearer $it")
+            }
+        }
+        try {
+            val messages = JSONArray()
+            messages.put(JSONObject().put("role", "system").put("content", "คุณคือ $name ทำหน้าที่: $role ตอบเป็นภาษาไทย กระชับและมีเหตุผล"))
+            prior.forEach { messages.put(it) }
+            messages.put(JSONObject().put("role", "user").put("content", userPrompt))
+            val payload = JSONObject().put("model", modelName).put("messages", messages).put("temperature", 0.7)
+            conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw IllegalStateException("HTTP $code: ${response.take(500)}")
+            val json = JSONObject(response)
+            return json.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+                ?.takeIf { it.isNotBlank() } ?: "เซิร์ฟเวอร์ตอบกลับ แต่ไม่พบข้อความใน choices"
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        io.shutdown()
+    }
+
+    private fun LinearParams(w: Int, h: Int, weight: Float = 0f) = LinearLayout.LayoutParams(w, h, weight)
+}
