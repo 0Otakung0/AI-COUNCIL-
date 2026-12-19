@@ -559,8 +559,8 @@ class MainActivity : Activity() {
     private fun addMessage(who: String, body: String) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(12, 10, 12, 10)
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(0xFF171A27.toInt(), 16, 0xFF2C3044.toInt())
         }
         card.addView(TextView(this).apply { text = who; textSize = 12f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFB8A7FF.toInt()) })
         card.addView(TextView(this).apply { text = body; textSize = 14f; setTextColor(0xFFECEAF5.toInt()); setPadding(0, dp(6), 0, 0) })
