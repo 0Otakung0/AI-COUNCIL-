@@ -139,7 +139,15 @@ class MainActivity : Activity() {
         apiKey2 = field("API Key ของสมาชิก 2 (เว้นว่างเพื่อใช้ค่าเดียวกับคนที่ 1)")
         apiKey2.inputType = 129
         listOf(agent1Name, agent1Role, agent2Name, agent2Role, endpoint, model, apiKey, endpoint2, model2, apiKey2).forEach { panel.addView(it) }
-        panel.addView(label("หมายเหตุ: รองรับ OpenAI-compatible API ในรุ่นนี้ ส่วน Anthropic/Gemini native connector จะเพิ่มแยกในขั้นถัดไป. API บางผู้ให้บริการอาจมีค่าใช้จ่าย."))
+        panel.addView(Button(this).apply {
+            text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 1"
+            setOnClickListener { if (saveConnectorDraft(1)) testMemberConnection(1) }
+        })
+        panel.addView(Button(this).apply {
+            text = "บันทึกและทดสอบการเชื่อมต่อสมาชิก 2"
+            setOnClickListener { if (saveConnectorDraft(2)) testMemberConnection(2) }
+        })
+        panel.addView(label("หมายเหตุ: การทดสอบนี้ตรวจเฉพาะ OpenAI-compatible Chat Completions API; Anthropic/Gemini native connector และการเพิ่มสมาชิกแบบไม่จำกัดยังไม่พร้อมใช้งาน. API บางผู้ให้บริการอาจมีค่าใช้จ่าย."))
         val save = Button(this).apply {
             text = "บันทึกการตั้งค่า"
             setOnClickListener {
@@ -197,6 +205,51 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(panel) })
     }
 
+    private fun saveConnectorDraft(memberIndex: Int): Boolean {
+        val targetEndpoint = if (memberIndex == 1) endpoint.text.toString().trim() else endpoint2.text.toString().trim()
+        val targetModel = if (memberIndex == 1) model.text.toString().trim() else model2.text.toString().trim()
+        val targetKey = if (memberIndex == 1) apiKey.text.toString() else apiKey2.text.toString()
+        if (targetEndpoint.isBlank() || targetModel.isBlank()) {
+            Toast.makeText(this, "กรุณากรอก Endpoint และ Model ID ของสมาชิกนี้ก่อน", Toast.LENGTH_LONG).show()
+            return false
+        }
+        val valid = runCatching {
+            val parsed = URL(targetEndpoint)
+            parsed.protocol == "http" || parsed.protocol == "https"
+        }.getOrDefault(false)
+        if (!valid) {
+            Toast.makeText(this, "Endpoint ต้องเป็น URL แบบ http:// หรือ https://", Toast.LENGTH_LONG).show()
+            return false
+        }
+        val edit = prefs.edit()
+        if (memberIndex == 1) edit.putString("endpoint", targetEndpoint).putString("model", targetModel).putString("key", targetKey)
+        else edit.putString("endpoint2", targetEndpoint).putString("model2", targetModel).putString("key2", targetKey)
+        edit.apply()
+        Toast.makeText(this, "บันทึกการเชื่อมต่อสมาชิก $memberIndex แล้ว", Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun testMemberConnection(memberIndex: Int) {
+        status.text = "กำลังทดสอบการเชื่อมต่อสมาชิก $memberIndex..."
+        io.execute {
+            try {
+                val response = callModel("Connection Test", "ทดสอบการเชื่อมต่อ ตอบกลับเพียงคำว่า CONNECTED", "โปรดตอบกลับด้วยคำว่า CONNECTED เท่านั้น", emptyList(), memberIndex)
+                runOnUiThread {
+                    status.text = "● สมาชิก $memberIndex เชื่อมต่อสำเร็จ"
+                    AlertDialog.Builder(this).setTitle("ทดสอบสำเร็จ")
+                        .setMessage("ได้รับคำตอบจาก Model:\\n\\n" + response.take(1200))
+                        .setPositiveButton("ตกลง", null).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "● ทดสอบสมาชิก $memberIndex ไม่สำเร็จ"
+                    AlertDialog.Builder(this).setTitle("เชื่อมต่อไม่สำเร็จ")
+                        .setMessage(e.message ?: "ไม่ทราบสาเหตุ")
+                        .setPositiveButton("ตกลง", null).show()
+                }
+            }
+        }
+    }
     private fun buildChatAgain(): View {
         // Rebuild the main workspace while retaining settings.
         val root = LinearLayout(this).apply {
