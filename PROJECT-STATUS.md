@@ -18,7 +18,7 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Demo mode with scripted responses (not a real language model).
 - Provider adapter layer with OpenAI-compatible Chat Completions, native Anthropic Messages, and native Google Gemini generateContent request/response handling using HttpURLConnection.
 - Separate provider selection, model ID, and credentials for each of the two built-in Council member seats; member 2 can inherit member 1 settings when using the same provider.
-- Settings persisted with SharedPreferences.
+- Non-secret settings persisted with SharedPreferences; provider API keys are encrypted with Android Keystore (AES-GCM), with one-time migration from legacy plaintext preferences.
 - MCP Streamable HTTP connection, initialization, protocol/session headers, tool discovery, and tool calls.
 - MCP tool catalog and manual JSON arguments dialog.
 - User approval is required before every tool call.
@@ -66,4 +66,4 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Commits `08a8ffb` and `5c9bbee` add the provider-neutral adapter contract and route the existing OpenAI-compatible call through it.
 - Commits `55fa3d4`, `595f5b7`, `36c1bed`, `a676ffb`, and `0c7c13e` add native Anthropic/Gemini adapters, provider selection per member, request/response normalization, and provider-specific credential/endpoint validation. CI and live API verification are pending.
 - Approved AI-proposed tool calls now resume the Council automatically after a successful tool response (commits `6e81edf`, `9b8c5c9`). Workflow runs #29 and #30 are still being checked.
-- API keys are stored in app SharedPreferences in this MVP; secure encrypted credential storage should be implemented before production use. Do not commit keys.
+- Provider API keys are now encrypted with Android Keystore AES-GCM in commit `b7368f7`; CI build #43 is pending. This is safer local storage, but the app still sends keys to the selected provider over HTTPS. Never commit keys or paste them into chat. Production review and device testing remain required.
