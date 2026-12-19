@@ -42,7 +42,7 @@ function authenticateDevice(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-const server = new McpServer({ name: "ai-council-connector", version: "0.2.0" });
+function createMcpServer() {\n  const server = new McpServer({ name: "ai-council-connector", version: "0.2.0" });
 function enqueue(text: string) {
   const item = { id: randomUUID(), text, created_at: new Date().toISOString() };
   if (pendingMessages.length >= 100) pendingMessages.shift();
@@ -50,7 +50,7 @@ function enqueue(text: string) {
   return item;
 }
 
-server.tool("send_message_to_council", "Send a text message into the AI COUNCIL Android room. It will appear in the app transcript; it does not automatically start an AI meeting.", {
+  server.tool("send_message_to_council", "Send a text message into the AI COUNCIL Android room. It will appear in the app transcript; it does not automatically start an AI meeting.", {
   message: z.string().min(1).max(8000).describe("Text to deliver to the AI COUNCIL room"),
 }, async ({ message }) => {
   const item = enqueue(message);
