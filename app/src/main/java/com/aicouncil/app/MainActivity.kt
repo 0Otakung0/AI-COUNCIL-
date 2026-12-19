@@ -3,6 +3,9 @@ package com.aicouncil.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -10,6 +13,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -209,6 +216,10 @@ class MainActivity : Activity() {
                         }
                     }
                 }
+                if (!storeApiKey("key", apiKey.text.toString()) || !storeApiKey("key2", apiKey2.text.toString())) {
+                    Toast.makeText(this@MainActivity, "ไม่สามารถเข้ารหัส API Key บนอุปกรณ์นี้ได้ จึงยังไม่ได้บันทึกกุญแจ", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
                 prefs.edit()
                     .putInt("mode", mode.selectedItemPosition)
                     .putString("a1n", agent1Name.text.toString())
@@ -219,10 +230,10 @@ class MainActivity : Activity() {
                     .putInt("provider2", provider2.selectedItemPosition)
                     .putString("endpoint", endpointValue)
                     .putString("model", model.text.toString())
-                    .putString("key", apiKey.text.toString())
+                    .remove("key")
                     .putString("endpoint2", endpoint2Value)
                     .putString("model2", model2.text.toString().trim())
-                    .putString("key2", apiKey2.text.toString()).apply()
+                    .remove("key2").apply()
                 status.text = if (mode.selectedItemPosition == 0) "● Demo mode" else "● External AI connectors"
                 Toast.makeText(this@MainActivity, "บันทึกแล้ว", Toast.LENGTH_SHORT).show()
                 setContentView(buildChatAgain())
@@ -238,10 +249,10 @@ class MainActivity : Activity() {
         agent2Role.setText(prefs.getString("a2r", "ตรวจสอบเหตุผลและหาจุดอ่อน"))
         endpoint.setText(prefs.getString("endpoint", ""))
         model.setText(prefs.getString("model", ""))
-        apiKey.setText(prefs.getString("key", ""))
+        apiKey.setText(readApiKey("key"))
         endpoint2.setText(prefs.getString("endpoint2", ""))
         model2.setText(prefs.getString("model2", ""))
-        apiKey2.setText(prefs.getString("key2", ""))
+        apiKey2.setText(readApiKey("key2"))
 
         panel.addView(save)
         val back = Button(this).apply { text = "กลับวงสนทนา"; setOnClickListener { setContentView(buildChatAgain()) } }
@@ -262,7 +273,7 @@ class MainActivity : Activity() {
             if (useMember1Fallback) prefs.getString("model", "")?.trim().orEmpty() else ""
         }
         val effectiveKey = targetKey.ifBlank {
-            if (useMember1Fallback) prefs.getString("key", "")?.trim().orEmpty() else ""
+            if (useMember1Fallback) readApiKey("key").trim() else ""
         }
         if (effectiveModel.isBlank() || (provider == 0 && effectiveEndpoint.isBlank()) || (provider != 0 && effectiveKey.isBlank())) {
             Toast.makeText(this, "กรุณากรอก Model ID และข้อมูลเชื่อมต่อที่จำเป็นของสมาชิกนี้ก่อน", Toast.LENGTH_LONG).show()
@@ -278,9 +289,13 @@ class MainActivity : Activity() {
                 return false
             }
         }
+        if (!storeApiKey(if (memberIndex == 1) "key" else "key2", targetKey)) {
+            Toast.makeText(this, "ไม่สามารถเข้ารหัส API Key บนอุปกรณ์นี้ได้", Toast.LENGTH_LONG).show()
+            return false
+        }
         val edit = prefs.edit()
-        if (memberIndex == 1) edit.putInt("provider1", provider).putString("endpoint", targetEndpoint).putString("model", targetModel).putString("key", targetKey)
-        else edit.putInt("provider2", provider).putString("endpoint2", targetEndpoint).putString("model2", targetModel).putString("key2", targetKey)
+        if (memberIndex == 1) edit.putInt("provider1", provider).putString("endpoint", targetEndpoint).putString("model", targetModel).remove("key")
+        else edit.putInt("provider2", provider).putString("endpoint2", targetEndpoint).putString("model2", targetModel).remove("key2")
         edit.apply()
         Toast.makeText(this, "บันทึกการเชื่อมต่อสมาชิก $memberIndex แล้ว", Toast.LENGTH_SHORT).show()
         return true
@@ -341,6 +356,62 @@ class MainActivity : Activity() {
     private fun loadSettings() {
         // Settings are loaded when opening the settings page; keep defaults useful for first launch.
         status.text = if (prefs.getInt("mode", 0) == 0) "● Demo mode" else "● External AI connectors"
+    }
+
+    private fun storeApiKey(name: String, value: String): Boolean {
+        return runCatching {
+            val editor = prefs.edit()
+            if (value.isBlank()) {
+                editor.remove("${name}_encrypted").remove("${name}_iv").remove(name).apply()
+                return@runCatching
+            }
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val alias = "ai_council_${name}"
+            val secret = (keyStore.getKey(alias, null) as? SecretKey) ?: run {
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+                generator.init(
+                    KeyGenParameterSpec.Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                    )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setRandomizedEncryptionRequired(true)
+                        .build()
+                )
+                generator.generateKey()
+            }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, secret)
+            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            editor.putString("${name}_encrypted", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                .putString("${name}_iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .remove(name)
+                .apply()
+        }.isSuccess
+    }
+
+    private fun readApiKey(name: String): String {
+        val encrypted = prefs.getString("${name}_encrypted", null)
+        val iv = prefs.getString("${name}_iv", null)
+        if (!encrypted.isNullOrBlank() && !iv.isNullOrBlank()) {
+            return runCatching {
+                val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                val secret = keyStore.getKey("ai_council_${name}", null) as SecretKey
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    secret,
+                    javax.crypto.spec.GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP))
+                )
+                String(cipher.doFinal(Base64.decode(encrypted, Base64.NO_WRAP)), Charsets.UTF_8)
+            }.getOrDefault("")
+        }
+
+        // One-time migration for API keys saved by older app versions.
+        val legacy = prefs.getString(name, "").orEmpty()
+        if (legacy.isNotBlank() && storeApiKey(name, legacy)) return legacy
+        return ""
     }
 
     private fun field(hintText: String): EditText = EditText(this).apply {
@@ -617,8 +688,8 @@ class MainActivity : Activity() {
         val configuredEndpoint = if (useSecond) prefs.getString("endpoint2", "")?.trim().orEmpty() else ""
         val modelName = (if (useSecond) prefs.getString("model2", "")?.takeIf { it.isNotBlank() } else null)
             ?: if (!member2UsesDifferentProvider) prefs.getString("model", "")?.trim().orEmpty() else ""
-        val memberKey = (if (useSecond) prefs.getString("key2", "")?.takeIf { it.isNotBlank() } else null)
-            ?: if (!member2UsesDifferentProvider) prefs.getString("key", "")?.trim().orEmpty() else ""
+        val memberKey = (if (useSecond) readApiKey("key2").takeIf { it.isNotBlank() } else null)
+            ?: if (!member2UsesDifferentProvider) readApiKey("key").trim() else ""
         if (modelName.isBlank()) throw IllegalStateException("กรุณาตั้งค่า Model ID ของสมาชิกนี้ก่อน")
         if (providerIndex != 0 && memberKey.isBlank()) throw IllegalStateException("กรุณากรอก API Key ของผู้ให้บริการนี้")
         val endpointForMember = if (useSecond) {
