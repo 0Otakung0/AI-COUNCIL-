@@ -20,6 +20,7 @@ class PluginManagerActivity : Activity() {
     private var rpcId = 0
     private var sessionId: String? = null
     private var serverUrl = ""
+    private var protocolVersion = "2025-03-26"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +95,8 @@ class PluginManagerActivity : Activity() {
                     .put("capabilities", JSONObject())
                     .put("clientInfo", JSONObject().put("name", "AI COUNCIL Android").put("version", "0.2.0")))
                 if (init.has("error")) throw IllegalStateException(init.optJSONObject("error")?.optString("message") ?: "Initialize failed")
+                protocolVersion = init.optJSONObject("result")?.optString("protocolVersion")
+                    ?.takeIf { it.isNotBlank() } ?: "2025-03-26"
                 rpc("notifications/initialized", JSONObject(), notification = true)
                 val result = rpc("tools/list", JSONObject())
                 val toolList = result.optJSONObject("result")?.optJSONArray("tools") ?: JSONArray()
@@ -173,6 +176,7 @@ class PluginManagerActivity : Activity() {
     }
 
     private fun rpc(method: String, params: JSONObject, notification: Boolean = false): JSONObject {
+        val requestId = if (notification) null else ++rpcId
         val conn = (URL(serverUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 12000
@@ -180,11 +184,14 @@ class PluginManagerActivity : Activity() {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("Accept", "application/json, text/event-stream")
+            if (method != "initialize") {
+                setRequestProperty("MCP-Protocol-Version", protocolVersion)
+            }
             sessionId?.let { setRequestProperty("Mcp-Session-Id", it) }
         }
         try {
             val body = JSONObject().put("jsonrpc", "2.0").put("method", method).put("params", params)
-            if (!notification) body.put("id", ++rpcId)
+            requestId?.let { body.put("id", it) }
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val sid = conn.getHeaderField("Mcp-Session-Id")
             if (!sid.isNullOrBlank()) sessionId = sid
@@ -193,10 +200,17 @@ class PluginManagerActivity : Activity() {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("HTTP $code: ${raw.take(400)}")
-            val jsonText = if (raw.trimStart().startsWith("data:")) {
-                raw.lineSequence().filter { it.startsWith("data:") }.joinToString("\n") { it.removePrefix("data:").trim() }
-            } else raw
-            return if (jsonText.isBlank()) JSONObject() else JSONObject(jsonText)
+            val isEventStream = conn.contentType?.contains("text/event-stream", ignoreCase = true) == true
+            if (!isEventStream) return if (raw.isBlank()) JSONObject() else JSONObject(raw.trim())
+            val events = raw.split("\n\n").mapNotNull { block ->
+                val data = block.lineSequence()
+                    .filter { it.startsWith("data:") }
+                    .joinToString("\n") { it.removePrefix("data:").trimStart() }
+                data.takeIf { it.isNotBlank() }?.let { runCatching { JSONObject(it) }.getOrNull() }
+            }
+            return events.firstOrNull { it.opt("id")?.toString() == requestId?.toString() }
+                ?: events.firstOrNull()
+                ?: JSONObject()
         } finally {
             conn.disconnect()
         }
