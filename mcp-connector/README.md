@@ -1,54 +1,60 @@
 # AI COUNCIL MCP Connector
 
-A Streamable HTTP MCP server that exposes AI COUNCIL as tools for an MCP-compatible client.
+This service provides one simple capability: a ChatGPT MCP client can send a text message to the AI COUNCIL Android app. The app polls the connector while it is open and adds received text to its meeting transcript.
 
-## Tools
-- `get_council_status` — GET `/api/status`
-- `list_council_members` — GET `/api/members`
-- `ask_council` — POST `/api/meetings` with `{ "topic": "...", "source": "mcp" }`
-- `get_meeting_result` — GET `/api/meetings/:meeting_id`
+## MCP tools
 
-## Important integration status
+- `send_message_to_council` — send a plain text message to the Android app.
+- `ask_council` — alias that sends a topic/message to the same room inbox.
+- `get_council_status` — report connector health and queued message count.
 
-This connector is the MCP-facing service, **not yet a complete end-to-end integration with the Android APK**. The Android app currently has an outbound MCP client; it does not yet expose the authenticated HTTP API listed below. The Android-side API/bridge must be implemented and tested before `ask_council` can start a real meeting in the phone app.
+A successful tool response means the message was queued by the connector. It is not proof that the Android app has received it yet.
 
-Do not point this connector at an arbitrary URL. Configure it only with the trusted AI COUNCIL backend you control.
+## Deploy the connector
 
-## Run locally
+Deploy this Node.js service to a public HTTPS Node 20+ host that you control. The host must keep the process running.
 
-Requires Node.js 20+.
+Set these environment variables on the host:
+
+- `MCP_ACCESS_TOKEN`: long random bearer token used by the MCP client.
+- `COUNCIL_DEVICE_TOKEN`: a different long random bearer token entered in the Android app's Settings.
+- `PORT`: optional; hosting platforms usually provide this.
+
+Generate separate tokens, for example with `openssl rand -hex 32`. Never commit tokens to GitHub or share them in public.
+
+Install and run:
 
 ```bash
 cd mcp-connector
 npm install
-MCP_ACCESS_TOKEN="$(openssl rand -hex 32)" \
-COUNCIL_API_URL="http://127.0.0.1:8765" \
-npm run dev
+npm run build
+npm start
 ```
 
-The MCP endpoint is `http://localhost:8787/mcp`; health check is `/health`.
+Health check: `GET /health`
 
-## Environment
-| Variable | Required | Purpose |
-|---|---:|---|
-| `PORT` | No | Listen port (default 8787) |
-| `MCP_ACCESS_TOKEN` | Yes | Bearer token required by MCP endpoint |
-| `COUNCIL_API_URL` | Yes | Base URL of the AI COUNCIL bridge API |
-| `COUNCIL_API_TOKEN` | No | Bearer token forwarded to the bridge API |
+MCP endpoint: `https://YOUR-HOST/mcp`
 
-## Security
-- Keep both tokens private; never commit them or paste them into source control.
-- Expose the service only over HTTPS when used outside localhost.
-- Use a long random MCP access token and rotate it if disclosed.
-- The server limits JSON request bodies and upstream request duration.
-- The connector does not expose arbitrary URL fetching or shell execution.
-- MCP tool calls can trigger meetings and provider usage; only connect trusted clients.
+## Connect the Android app
 
-## Expected bridge API contract
-The Android/backend bridge must implement these JSON endpoints:
-- `GET /api/status` → `{ "ready": true, ... }`
-- `GET /api/members` → `{ "members": [...] }`
-- `POST /api/meetings` body `{ "topic": string, "source": "mcp" }` → `{ "meeting_id": string, "status": "queued" | "running" | "completed" }`
-- `GET /api/meetings/:meeting_id` → `{ "meeting_id": string, "status": string, "transcript"?: string, "result"?: string }`
+1. Install a build that contains the bridge polling feature.
+2. Open AI COUNCIL → Settings.
+3. Under **เชื่อมต่อ ChatGPT → AI COUNCIL**, enter the public base URL (no trailing slash) and the `COUNCIL_DEVICE_TOKEN`.
+4. Save settings and leave the app open. It polls every three seconds while in the foreground.
 
-A queued response is not proof that a meeting completed. Clients should poll `get_meeting_result` until a terminal status is returned.
+The Android app calls:
+
+- `GET /bridge/poll` with `Authorization: Bearer COUNCIL_DEVICE_TOKEN`
+- `POST /bridge/ack` with the received message ID and the same authorization header.
+
+## Connect ChatGPT
+
+Add the deployed MCP endpoint to an MCP-capable ChatGPT client using the `MCP_ACCESS_TOKEN`. The MCP server exposes `send_message_to_council`. If the ChatGPT account/client cannot add custom MCP servers, this connector cannot be invoked from that client until the feature is available there.
+
+## Delivery limitations
+
+- The message queue is in memory. Messages are lost if the connector process restarts before delivery.
+- The Android app must be open in the foreground; background delivery is not implemented.
+- This is one-way message delivery only. The connector does not read meeting replies or transcripts.
+- Tool calls do not automatically start an AI Council meeting; they place the text in the room transcript.
+- Use HTTPS for any public deployment. Do not expose the bridge endpoints without the device bearer token.
