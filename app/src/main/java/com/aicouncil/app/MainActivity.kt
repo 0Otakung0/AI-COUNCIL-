@@ -180,9 +180,34 @@ class MainActivity : Activity() {
                         }
                     }
                 }
-                if (mode.selectedItemPosition == 1 && ((provider1.selectedItemPosition == 0 && endpointValue.isBlank()) || model.text.toString().isBlank() || (provider1.selectedItemPosition != 0 && apiKey.text.toString().isBlank()))) {
-                    endpoint.error = "กรุณาระบุ Endpoint และ Model ของสมาชิกคนที่ 1"
-                    return@setOnClickListener
+                if (mode.selectedItemPosition == 1) {
+                    if (model.text.toString().isBlank()) {
+                        model.error = "กรุณาระบุ Model ID ของสมาชิกคนที่ 1"
+                        return@setOnClickListener
+                    }
+                    if (provider1.selectedItemPosition == 0 && endpointValue.isBlank()) {
+                        endpoint.error = "กรุณาระบุ Endpoint ของสมาชิกคนที่ 1"
+                        return@setOnClickListener
+                    }
+                    if (provider1.selectedItemPosition != 0 && apiKey.text.toString().isBlank()) {
+                        apiKey.error = "กรุณาระบุ API Key ของผู้ให้บริการนี้"
+                        return@setOnClickListener
+                    }
+                    val member2UsesDifferentProvider = provider2.selectedItemPosition != provider1.selectedItemPosition
+                    if (member2UsesDifferentProvider) {
+                        if (model2.text.toString().isBlank()) {
+                            model2.error = "กรุณาระบุ Model ID ของสมาชิกคนที่ 2"
+                            return@setOnClickListener
+                        }
+                        if (provider2.selectedItemPosition == 0 && endpoint2Value.isBlank()) {
+                            endpoint2.error = "กรุณาระบุ Endpoint ของสมาชิกคนที่ 2"
+                            return@setOnClickListener
+                        }
+                        if (provider2.selectedItemPosition != 0 && apiKey2.text.toString().isBlank()) {
+                            apiKey2.error = "กรุณาระบุ API Key ของสมาชิกคนที่ 2"
+                            return@setOnClickListener
+                        }
+                    }
                 }
                 prefs.edit()
                     .putInt("mode", mode.selectedItemPosition)
