@@ -27,7 +27,12 @@ AI COUNCIL is the central meeting room. External AI systems are departments/memb
 The first implementation is now present in `app/src/main/java/com/aicouncil/app/AIProviderAdapter.kt`:
 - `AIProviderAdapter.buildRequest(...)` converts the normalized Council prompt into a provider request.
 - `AIProviderAdapter.extractText(...)` converts a provider response into Council text.
-- `OpenAICompatibleAdapter` is the first adapter and preserves the existing Chat Completions wire format.
+- `OpenAICompatibleAdapter` preserves the existing Chat Completions wire format.
+- `AnthropicAdapter` targets `POST https://api.anthropic.com/v1/messages`, uses the `x-api-key` and `anthropic-version` headers, and normalizes text blocks from the Messages response.
+- `GeminiAdapter` targets `models/{model}:generateContent`, uses the `x-goog-api-key` header, and normalizes candidate text parts.
+- The settings screen allows each of the two current member seats to select a provider and test its connection. When both seats use the same provider, member 2 can inherit member 1's endpoint/model/key; different providers require their own model and credentials.
+
+Provider protocol references: [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) and [Gemini generateContent API](https://ai.google.dev/api/generate-content).
 
 Future adapters should add provider-specific configuration validation, connection testing, optional model discovery, normalized response metadata, and safe error reporting. The current interface is intentionally small; it does not yet expose usage metadata or model discovery.
 
@@ -60,7 +65,7 @@ Current MVP has two configurable agents sharing one OpenAI-compatible endpoint a
 
 Recommended implementation order:
 1. Introduce AI Member and Connector configuration models while preserving the current two-agent flow.
-2. Extend the adapter boundary with provider-specific Anthropic Messages and Google Gemini adapters, each with request/response tests before enabling it in the UI.
+2. Add automated request/response fixture tests for all three adapters before considering provider support fully verified.
 3. Add provider-specific connectors only when their request/response formats are implemented and tested.
 4. Change meeting orchestration to dispatch to multiple configured members and normalize responses.
 5. Add connector testing, credential handling, per-provider status, and clear cost disclosures.
