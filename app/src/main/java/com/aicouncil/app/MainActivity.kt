@@ -48,7 +48,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildUi()
         loadSettings()
-        addMessage("AI COUNCIL", "พร้อมประชุมแล้ว · เพิ่มสมาชิก AI และเชื่อมต่อผ่าน Connector ได้ในตั้งค่า")
     }
 
     private fun buildUi() {
@@ -301,6 +300,7 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = rounded(0xFF172B29.toInt(), 30, 0xFF285447.toInt())
         }
+        status = state
         header.addView(state)
         root.addView(header)
 
