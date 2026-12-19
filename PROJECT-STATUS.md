@@ -53,9 +53,11 @@ Functional Android APK MVP, evolving toward a multi-provider Council. Preserve t
 - Debug APK is for testing; it is not a signed production release.
 
 ## Latest connector implementation
+- Commit `4bba619424b09a1561a8a74c8b3545e5b9a5e9c7` adds per-member connection-test actions. GitHub Actions Android APK workflow run `50468259796` (run #27) was queued and entered the Gradle build step; final result is not yet confirmed.
 - Settings now allow a separate OpenAI-compatible Chat Completions URL, model ID, and API key for Council member 1 and member 2.
 - Member 2 falls back to member 1's connector values when its own endpoint/model/key are left blank, preserving the simple single-endpoint setup.
 - The app labels this mode as External AI connectors rather than Local AI.
 - This is an initial multi-endpoint foundation, not yet a full multi-provider implementation: both members currently use the same OpenAI-compatible request/response format.
-- Native Anthropic Messages and Google Gemini connectors, dynamic member management beyond the two built-in seats, connection-test UI, and full round-robin multi-member orchestration remain future work.
+- Native Anthropic Messages and Google Gemini connectors, dynamic member management beyond the two built-in seats, and full round-robin multi-member orchestration remain future work.
+- Settings now include separate 'save and test connection' actions for member 1 and member 2. The test sends a minimal Chat Completions request and displays either the model response or the HTTP/network error. This UI/code is committed but must pass the associated Android build and be exercised on a device before being marked verified.
 - API keys are stored in app SharedPreferences in this MVP; secure encrypted credential storage should be implemented before production use. Do not commit keys.
