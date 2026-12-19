@@ -320,6 +320,7 @@ class MainActivity : Activity() {
     private fun startCouncil() {
         val typedTopic = prompt.text.toString().trim()
         val topic = if (pendingToolContext.isBlank()) typedTopic else "$typedTopic\n\nผลลัพธ์จาก Plugin Tool ที่ผู้ใช้อนุมัติ:\n$pendingToolContext"
+        pendingToolContext = ""
         if (typedTopic.isEmpty() || busy) {
             if (topic.isEmpty()) Toast.makeText(this, "กรุณาพิมพ์โจทย์ก่อน", Toast.LENGTH_SHORT).show()
             return
